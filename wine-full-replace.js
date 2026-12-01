@@ -46,6 +46,10 @@ window.wineFullReplacePanel=function(){
   if(!confirm('這將取代鳥久與隼所有舊酒款，各匯入 2,406 筆；歷史叫貨紀錄不刪除。確定繼續？'))return;
   if(prompt('最後確認：請輸入「替換2406」')!=='替換2406')return;
   btn.disabled=true;file.disabled=true;
+  if(typeof window.cloudReplaceWinesExplicitly!=='function'){
+   alert('雲端同步模組尚未載入新版。請按 Ctrl+F5 重新整理，再重新選擇匯入檔案；本次沒有修改酒單。');
+   return;
+  }
   const oldWine=localStorage.getItem('wineLabelV1'),oldShared=localStorage.getItem(SHARED_KEY);
   const oldDb=db,oldSharedDb=sharedDB;
   let cloudStarted=false;
