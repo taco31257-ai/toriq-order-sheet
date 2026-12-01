@@ -1123,4 +1123,4 @@ function drawWineHist(){
 }
 function winePrintSelect(h){$('order').innerHTML='<button class="alt" onclick="wineHist()">返回紀錄</button><h2>選擇本次要印的酒標</h2><p class="muted">預設每款一張，可取消勾選或修改張數；不影響叫貨紀錄。使用叫貨當時的酒款資料。</p><div id="wpl"></div><button id="wpgo">列印已選酒標</button>';h.lines.forEach(x=>{let e=document.createElement('div');e.className='item';e.innerHTML=`<label style="font-size:15px"><input style="width:auto" type="checkbox" checked> ${esc(x.d.name)}｜${esc(x.d.ml)}ml（叫貨 ${x.qty} 瓶）</label><label>列印張數</label><input type="number" min="1" max="100" value="1">`;$('wpl').append(e)});$('wpgo').onclick=()=>{let jobs=[];for(let [i,e] of [...$('wpl').children].entries()){if(!e.querySelector('input[type=checkbox]').checked)continue;let n=Number(e.querySelector('input[type=number]').value);if(!Number.isInteger(n)||n<1||n>100)return alert('張數須為1–100');jobs.push({d:h.lines[i].d,shop:current,t:'normal',f:10,n})}print(jobs)}}
 home();
-</script><script src="wine-full-replace.js?v=6.15"></script><script src="cloud.js?v=6.15"></script></html>
+</script><script src="wine-full-replace.js?v=6.16-20261201"></script><script src="cloud.js?v=6.16-20261201"></script></html>
