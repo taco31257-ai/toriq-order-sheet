@@ -12,6 +12,7 @@
   const rawSet = Storage.prototype.setItem;
   const rawGet = Storage.prototype.getItem;
   const KEYS = { food: 'ordersV2:', wine: 'wineOrdersV3:', wines: 'wineLabelV1' };
+  let wineFullReplaceRunning = false;
   let applying = false, needKeyAsked = false, lastOk = null, lastErr = '';
   const chains = {}, timers = {}, fetchedMonths = {};
 
@@ -141,6 +142,7 @@
     putRaw('cloud:wine:' + s, h);
   }
   function pushWines(s) {
+    if(wineFullReplaceRunning)return Promise.resolve();
     return serial('wines:' + s, async () => {
       if (!CLOUD_URL || !key() || !s) return;
       setBadge('sync');
@@ -206,6 +208,7 @@
 
   /* ---------- 下載：共用酒款 ---------- */
   async function pullWines(s) {
+    if(wineFullReplaceRunning)return;
     const r = await api({ action: 'wines', store: s });
     const local = ensureWineIds(s), last = getRaw('cloud:wine:' + s);
     if (last && wineHash(local) !== last) { await pushWinesNow(s); put('cloud:wothers:' + s, r.others); return; }
@@ -446,6 +449,31 @@
       lastErr=e.message;setBadge();
       return {state:'error',message:'本機酒款已更新，但雲端同步失敗：'+e.message};
     }
+  };
+  /* 明確覆蓋：僅由酒款全量替換按鈕呼叫。兩店寫入後逐店讀回驗證。 */
+  window.cloudReplaceWinesExplicitly = async function (replacement) {
+    if (!CLOUD_URL) return {state:'error',message:'尚未設定雲端'};
+    if (!key()) return {state:'error',message:'請先登入雲端同步'};
+    const done=[];
+    wineFullReplaceRunning=true;
+    try {
+      for (const shop of ['鳥久','隼']) {
+        const rows=replacement[shop];
+        if (!Array.isArray(rows)||rows.length!==2406) throw Error(shop+' 上傳筆數不正確');
+        await serial('wines:'+shop,async()=>{
+          await api({action:'saveWines',store:shop,rows},true);
+          const check=await api({action:'wines',store:shop});
+          if (!Array.isArray(check.items)||check.items.length!==rows.length) throw Error(shop+' 雲端讀回 '+(check.items?.length||0)+' 筆，預期 '+rows.length);
+          putRaw('cloud:wine:'+shop,wineHash(rows));
+        });
+        done.push(shop);
+      }
+      lastErr='';lastOk=new Date();setBadge();
+      return {state:'ok',message:'鳥久、隼雲端各已核對 2,406 筆'};
+    } catch(e) {
+      lastErr=e.message;setBadge();
+      return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message};
+    } finally { wineFullReplaceRunning=false; }
   };
   /* 匯入 Excel 後立即同步店別主檔，避免尚未建立 cloud:master 標記時跳過資料 */
   window.cloudSyncImportedFood = async function (shops) {
