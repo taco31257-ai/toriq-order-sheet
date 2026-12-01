@@ -48,6 +48,7 @@ window.wineFullReplacePanel=function(){
   btn.disabled=true;file.disabled=true;
   const oldWine=localStorage.getItem('wineLabelV1'),oldShared=localStorage.getItem(SHARED_KEY);
   const oldDb=db,oldSharedDb=sharedDB;
+  let cloudStarted=false;
   try{
    const fresh={'鳥久':rows['鳥久'].map(w=>({...w})), '隼':rows['隼'].map(w=>({...w}))};
    const products=rows['鳥久'].map((w,i)=>({key:'import:'+String(w.id||i),name:w.name,ml:Number(w.ml),type:w.type||'清酒',suppliers:w.supplier?[String(w.supplier)]:[],stores:{'鳥久':true,'隼':true}}));
@@ -60,6 +61,7 @@ window.wineFullReplacePanel=function(){
    let cloud='未同步雲端';
    if(typeof window.cloudReplaceWinesExplicitly==='function'){
     status.textContent='本機已更新。正在上傳並核對兩店雲端酒單…';
+    cloudStarted=true;
     const sync=await window.cloudReplaceWinesExplicitly(fresh);
     cloud=sync.message;
     if(sync.state!=='ok')throw Error(cloud+'。本機已套用資料，但雲端可能尚未完成，請勿在其他裝置修改酒單。');
@@ -69,6 +71,11 @@ window.wineFullReplacePanel=function(){
    status.textContent='更新完成：鳥久 '+a+' 筆，隼 '+b+' 筆；'+cloud+'。歷史叫貨紀錄保留。';
    alert(status.textContent);
   }catch(e){
+   if(!cloudStarted){
+    try{if(oldWine===null)localStorage.removeItem('wineLabelV1');else localStorage.setItem('wineLabelV1',oldWine);
+        if(oldShared===null)localStorage.removeItem(SHARED_KEY);else localStorage.setItem(SHARED_KEY,oldShared);
+        db=oldDb;sharedDB=oldSharedDb;}catch(restoreError){console.error('無法復原本機酒單',restoreError)}
+   }
    // 若遠端部分成功，不自動恢復本機舊酒單，以免下次同步把舊資料覆蓋回去。
    status.textContent='匯入未完全成功：'+e.message+'。請保留備份，核對雲端後再操作。';
    alert(status.textContent);
