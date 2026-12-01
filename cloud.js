@@ -426,6 +426,24 @@
       setBadge();
     });
   }
+  /* 使用者確認酒款 Excel 更新後，明確同步已存在的兩店酒單 */
+  window.cloudSyncImportedWines = async function (shops) {
+    if (!CLOUD_URL) return {state:'local',message:'本機酒款已更新；此網站未設定雲端同步'};
+    if (!key()) return {state:'login',message:'本機酒款已更新，請先輸入雲端同步密碼再同步'};
+    const done=[];
+    try {
+      for (const s of shops) {
+        if (!STORES.includes(s)) continue;
+        await serial('wines:' + s, () => pushWinesNow(s,true));
+        done.push(s);
+      }
+      lastErr='';lastOk=new Date();setBadge();
+      return {state:'ok',message:done.join('、')+' 酒款已同步至雲端'};
+    } catch (e) {
+      lastErr=e.message;setBadge();
+      return {state:'error',message:'本機酒款已更新，但雲端同步失敗：'+e.message};
+    }
+  };
   /* 匯入 Excel 後立即同步店別主檔，避免尚未建立 cloud:master 標記時跳過資料 */
   window.cloudSyncImportedFood = async function (shops) {
     if (!CLOUD_URL) return { state: 'local', message: '此網站尚未設定雲端網址，資料目前只保存在本機' };
