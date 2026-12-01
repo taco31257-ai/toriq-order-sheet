@@ -430,15 +430,18 @@
   window.cloudSyncImportedWines = async function (shops) {
     if (!CLOUD_URL) return {state:'local',message:'本機酒款已更新；此網站未設定雲端同步'};
     if (!key()) return {state:'login',message:'本機酒款已更新，請先輸入雲端同步密碼再同步'};
-    const done=[];
+    const done=[],pending=[];
     try {
       for (const s of shops) {
         if (!STORES.includes(s)) continue;
-        await serial('wines:' + s, () => pushWinesNow(s,true));
+        // 首次上傳以前必須先完成雲端主檔拉取，避免舊手機的局部酒單覆蓋完整雲端酒款。
+        if (!getRaw('cloud:wine:' + s)) { pending.push(s); continue; }
+        await serial('wines:' + s, () => pushWinesNow(s,false));
         done.push(s);
       }
       lastErr='';lastOk=new Date();setBadge();
-      return {state:'ok',message:done.join('、')+' 酒款已同步至雲端'};
+      return {state:pending.length?'partial':'ok',message:(done.length?done.join('、')+' 已同步酒款。':'')+
+        (pending.length?pending.join('、')+' 尚未建立安全同步基準，已保留本機資料，未覆蓋雲端酒單。':'')};
     } catch (e) {
       lastErr=e.message;setBadge();
       return {state:'error',message:'本機酒款已更新，但雲端同步失敗：'+e.message};
