@@ -1062,6 +1062,7 @@ function wineOrder(){
  const date=field('送貨日期','wd','input',{type:'date',value:wDate});
  const tabsEl=document.createElement('div');tabsEl.id='orderTabs';tabsEl.className='wine-tabs';root.append(tabsEl);
  const search=field('搜尋酒款','ws','input',{placeholder:'輸入酒款名稱或容量'});
+ const printTop=document.createElement('button');printTop.type='button';printTop.className='alt';printTop.textContent='列印已選酒標';printTop.style.cssText='margin:10px 0;width:100%';printTop.onclick=printSelectedWineLabels;root.append(printTop);
  const list=document.createElement('div');list.id='wl';root.append(list);
  const total=document.createElement('h2');total.id='wt';root.append(total);
  const review=document.createElement('div');review.id='wineReview';root.append(review);
@@ -1070,6 +1071,7 @@ function wineOrder(){
  const previewBtn=document.createElement('button');previewBtn.textContent='預覽叫貨單';previewBtn.onclick=wineMessage;review.append(previewBtn);
  const message=document.createElement('textarea');message.id='wm';message.rows=8;message.readOnly=true;review.append(message);
  const save=document.createElement('button');save.textContent='複製並儲存紀錄';save.onclick=saveWineOrder;review.append(save);
+ const printBtn=document.createElement('button');printBtn.type='button';printBtn.className='alt';printBtn.textContent='列印本次已選酒標';printBtn.onclick=printSelectedWineLabels;review.append(printBtn);
  const float=document.createElement('div');float.className='float-order';
  const ftext=document.createElement('div');
  const cnt=document.createElement('small');cnt.id='wFloatCount';ftext.append(cnt);
@@ -1078,6 +1080,13 @@ function wineOrder(){
  v.onchange=ev=>{if(Object.values(wAmounts).some(x=>x>0)&&!confirm('切換廠商將清空數量，確定？')){ev.target.value=wVendor;return}wVendor=ev.target.value;wAmounts={};wineItems()};
  who.oninput=ev=>wWho=ev.target.value;date.oninput=ev=>wDate=ev.target.value;notes.oninput=ev=>wNote=ev.target.value;search.oninput=wineItems;
  drawWineTabs();wineItems();
+}
+function printSelectedWineLabels(){
+ const chosen=wineLines();
+ if(!chosen.length){alert('請先選擇廠商，並在要列印的酒款填入瓶數。');return}
+ // 每個酒款預設列印 1 張酒標，不依叫貨瓶數自動重複列印。
+ const jobs=chosen.map(x=>({d:{...x.d},shop:current,t:'normal',f:10,n:1}));
+ print(jobs);
 }
 function drawWineTabs(){tabs('orderTabs',wCat,c=>{wCat=c;drawWineTabs();wineItems()})}
 function jumpWineReview(){$('wineReview').scrollIntoView({behavior:'smooth',block:'start'});if(wVendor&&wWho.trim()&&wDate&&wineLines().length)wineMessage()}
