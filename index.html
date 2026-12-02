@@ -809,8 +809,8 @@ function home(){current='';q=[];queue();$('heading').textContent='鳥久 × 隼�
 function enter(s){current=s;$('shop').value=s;$('shop').onchange();od=getOrder();vendor=od.vendors[0]?.id||'';amounts={};menu()}
 function menu(){show('landing');$('heading').textContent=current+'居酒屋｜管理中心';$('landing').innerHTML='<h2>選擇功能</h2><div class="row"><button onclick="openOrder()">叫貨管理</button><button onclick="wineHub()">酒類管理</button></div>'}
 function openWine(){show('wine');$('heading').textContent=current+'居酒屋｜酒標列印';preview()}
-function openOrder(){selectedCats.clear();show('order');$('heading').textContent=current+'居酒屋｜叫貨管理';drawOrder()}
-const cats=['炒','炸','烤','冷','備品','調味'];let selectedCats=new Set();
+function openOrder(){selectedCats.clear();foodProductQuery='';show('order');$('heading').textContent=current+'居酒屋｜叫貨管理';drawOrder()}
+const cats=['炒','炸','烤','冷','備品','調味'];let selectedCats=new Set();let foodProductQuery='';
 function foodCatMatches(item){
  if(!selectedCats.size)return true;
  return String(item.cat||'').split(/[、,，\s]+/).some(c=>selectedCats.has(c));
@@ -848,10 +848,15 @@ function drawOrder(){let v=od.vendors.find(x=>x.id===vendor);$('order').innerHTM
  $('histMonth').onclick=()=>{const t=localOrderDay(new Date());$('histFrom').value=t.slice(0,7)+'-01';$('histTo').value=t;historyDraw()};
  for(const [id,days] of [['hist7',7],['hist30',30]])$(id).onclick=()=>{const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),now.getDate()-days+1);$('histFrom').value=localOrderDay(start);$('histTo').value=localOrderDay(now);historyDraw()};
  historyDraw();return
-}b.innerHTML=`<label>廠商</label><select id="ov"><option value="">選擇廠商</option>${od.vendors.map(x=>`<option value="${esc(x.id)}" ${x.id===vendor?'selected':''}>${esc(x.name)}</option>`).join('')}</select><p>${esc(v?.days)} ${esc(v?.note)}</p><label>叫貨人員</label><input id="who"><label>送貨日期</label><input id="delivery" type="date"><label>分類（可複選）</label><div class="food-cat-filter" id="foodCatButtons" role="group" aria-label="叫貨品項分類，可複選"></div><div class="food-cat-hint" id="foodCatHint"></div><div id="oi"></div><h2 id="total"></h2><div id="foodReview"><label>備註</label><textarea id="remark"></textarea><button onclick="makeOrder()">預覽叫貨單</button><textarea id="message" rows="8" readonly></textarea><button onclick="saveOrder()">複製並儲存紀錄</button></div><div class="float-order"><div><small id="foodFloatCount"></small><b id="foodFloatTotal"></b></div><button onclick="jumpFoodReview()">預覽叫貨單 ↓</button></div>`;$('ov').onchange=e=>{vendor=e.target.value;amounts={};drawOrder()};drawFoodCatButtons();drawItems()}
+}b.innerHTML=`<label>廠商</label><select id="ov"><option value="">選擇廠商</option>${od.vendors.map(x=>`<option value="${esc(x.id)}" ${x.id===vendor?'selected':''}>${esc(x.name)}</option>`).join('')}</select><p>${esc(v?.days)} ${esc(v?.note)}</p><label>叫貨人員</label><input id="who"><label>送貨日期</label><input id="delivery" type="date"><label>分類（可複選）</label><div class="food-cat-filter" id="foodCatButtons" role="group" aria-label="叫貨品項分類，可複選"></div><div class="food-cat-hint" id="foodCatHint"></div><label for="foodProductSearch">搜尋商品</label><div style="display:flex;gap:8px;align-items:center;margin:6px 0 3px"><input id="foodProductSearch" type="search" placeholder="輸入商品名稱，例如：辣椒、山藥、雞腿" autocomplete="off" aria-label="搜尋目前廠商商品" style="flex:1;min-width:0"><button type="button" class="alt" id="foodSearchClear" style="flex:0 0 auto">清除</button></div><p id="foodSearchHint" class="muted" role="status"></p><div id="oi"></div><h2 id="total"></h2><div id="foodReview"><label>備註</label><textarea id="remark"></textarea><button onclick="makeOrder()">預覽叫貨單</button><textarea id="message" rows="8" readonly></textarea><button onclick="saveOrder()">複製並儲存紀錄</button></div><div class="float-order"><div><small id="foodFloatCount"></small><b id="foodFloatTotal"></b></div><button onclick="jumpFoodReview()">預覽叫貨單 ↓</button></div>`;$('ov').onchange=e=>{vendor=e.target.value;amounts={};drawOrder()};drawFoodCatButtons();$('foodProductSearch').value=foodProductQuery;$('foodProductSearch').oninput=e=>{foodProductQuery=e.target.value;drawItems()};$('foodSearchClear').onclick=()=>{foodProductQuery='';$('foodProductSearch').value='';drawItems();$('foodProductSearch').focus()};drawItems()}
 function drawItems(){
  const b=$('oi');b.replaceChildren();
- od.items.filter(x=>x.vendor===vendor&&foodCatMatches(x)).forEach(x=>{
+ const q=foodProductQuery.trim().toLocaleLowerCase();
+ const visible=od.items.filter(x=>x.vendor===vendor&&foodCatMatches(x)&&(!q||String(x.name||'').toLocaleLowerCase().includes(q)));
+ const count=od.items.filter(x=>x.vendor===vendor&&foodCatMatches(x)).length;
+ const hint=$('foodSearchHint');if(hint)hint.textContent='目前顯示 '+visible.length+' / '+count+' 項商品'+(q?'（搜尋：'+foodProductQuery.trim()+'）':'')+'；已填叫貨數量不受篩選影響。';
+ if(!visible.length){const msg=document.createElement('p');msg.className='muted';msg.textContent=q?'找不到符合的商品，請更換關鍵字或按「清除」。':'目前廠商與分類沒有可顯示的商品。';b.append(msg)}
+ visible.forEach(x=>{
   const past=(od.history||[]).flatMap(h=>h.lines||[]).filter(l=>l.id===x.id);
   const d=document.createElement('div');d.className='item';
   const avg=past.length?(past.reduce((a,l)=>a+(Number(l.qty)||0),0)/past.length).toFixed(1):'—';
