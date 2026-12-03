@@ -224,11 +224,15 @@
         put(backupKey,{saved:new Date().toISOString(),rows:local});
       }catch(e){console.warn('酒款備份失敗',e)}
     }
-    if(!remote.length || (local.length && rd<ld)){
-      lastErr=s+' 雲端只有 '+remote.length+' 筆／'+rd+' 筆介紹文，本機有 '+local.length+' 筆／'+ld+' 筆介紹文；為防資料流失已保留本機資料。請使用最新版酒單重新匯入雲端。';
+    // 既有正式酒庫為每店 2,406 筆且全部有介紹文；雲端低於此標準時禁止下發至任何裝置。
+    const incomplete=(remote.length>=2000 && rd/remote.length<0.95);
+    if(!remote.length || incomplete || (local.length && rd<ld)){
+      lastErr=s+' 雲端 '+remote.length+' 筆／'+rd+' 筆介紹文，本機 '+local.length+' 筆／'+ld+' 筆介紹文；為防資料流失已拒絕套用不完整的雲端酒單。請先從完整 Excel 備份執行全量替換。';
+      put('cloud:wine:warning:'+s,{time:new Date().toISOString(),message:lastErr});
       setBadge();
       return;
     }
+    put('cloud:wine:warning:'+s,null);
     const db0=wineDb();db0[s]=remote;
     saveWineDb();put('cloud:wothers:'+s,Array.isArray(result.others)?result.others:[]);
     putRaw('cloud:wine:'+s,wineHash(remote));
@@ -467,6 +471,24 @@
       lastErr=e.message;setBadge();
       return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message};
     } finally { wineFullReplaceRunning=false;wineWriteAuthorized=false; }
+  };
+  // 酒類管理專用：只讀雲端比對，不觸發任何酒款寫入。
+  window.cloudWineCheckAndRefresh = async function(){
+    if(!key())return {state:'login',message:'請先完成雲端同步登入'};
+    const result=[];
+    for(const shop of STORES){
+      try{
+        const remote=await api({action:'wines',store:shop});
+        const rows=remote.items||[];
+        const desc=rows.filter(x=>String(x.desc||'').trim()).length;
+        const local=(wineDb()[shop]||[]);
+        const ldesc=local.filter(x=>String(x.desc||'').trim()).length;
+        result.push(shop+'：雲端 '+rows.length+' 筆／介紹文 '+desc+' 筆；本機 '+local.length+' 筆／介紹文 '+ldesc+' 筆');
+        if(rows.length && desc/rows.length>=.95 && desc>=ldesc) await serial('wines:'+shop,()=>pullWines(shop));
+      }catch(e){result.push(shop+'：讀取失敗 '+e.message)}
+    }
+    if(typeof current!=='undefined'&&current)refreshView(current);
+    return {state:'checked',message:result.join('\n')+'\n目前酒款只允許手動完整匯入寫回雲端。'};
   };
   /* 匯入 Excel 後立即同步店別主檔，避免尚未建立 cloud:master 標記時跳過資料 */
   window.cloudSyncImportedFood = async function (shops) {
