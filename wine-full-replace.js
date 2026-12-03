@@ -5,7 +5,7 @@ function downloadJson(name,data){
  a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);
 }
 function validRows(payload){
- if(!payload||payload.format!=='toriq-wine-local-backup-v1')throw Error('請選擇「鳥久隼_酒單備份格式_兩店全部上架」JSON');
+ if(!payload||payload.format!=='toriq-wine-local-backup-v1')throw Error('請選擇最新的「鳥久隼_最新酒款全量替換_兩店2406筆_介紹完整」JSON');
  const w=payload.wines;
  if(!w||!Array.isArray(w['鳥久'])||!Array.isArray(w['隼']))throw Error('沒有兩家店的完整酒單');
  for(const s of ['鳥久','隼']){
@@ -13,6 +13,7 @@ function validRows(payload){
   for(let i=0;i<w[s].length;i++){
    const x=w[s][i];
    if(!x||!String(x.name||'').trim()||!Number.isFinite(Number(x.ml))||Number(x.ml)<=0)throw Error(s+' 第'+(i+1)+'筆酒名或容量不正確');
+   if(!String(x.desc||'').trim())throw Error(s+' 第'+(i+1)+'筆缺少酒款介紹文，禁止覆蓋完整酒庫');
   }
  }
  for(let i=0;i<2406;i++)if(String(w['鳥久'][i].id)!==String(w['隼'][i].id))throw Error('兩店第'+(i+1)+'筆 ID 不一致');
@@ -47,7 +48,8 @@ window.wineFullReplacePanel=function(){
   if(prompt('最後確認：請輸入「替換2406」')!=='替換2406')return;
   btn.disabled=true;file.disabled=true;
   if(typeof window.cloudReplaceWinesExplicitly!=='function'){
-   alert('雲端同步模組尚未載入新版。請按 Ctrl+F5 重新整理，再重新選擇匯入檔案；本次沒有修改酒單。');
+   alert('雲端同步模組尚未載入新版，沒有更動酒單。請重新整理後再試。');
+   btn.disabled=false;file.disabled=false;
    return;
   }
   const oldWine=localStorage.getItem('wineLabelV1'),oldShared=localStorage.getItem(SHARED_KEY);
