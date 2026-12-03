@@ -13,6 +13,7 @@
   const rawGet = Storage.prototype.getItem;
   const KEYS = { food: 'ordersV2:', wine: 'wineOrdersV3:', wines: 'wineLabelV1' };
   let wineFullReplaceRunning = false;
+  let wineWriteAuthorized = false; // 酒款寫入只允許明確的管理者操作；所有裝置預設唯讀拉取
   let applying = false, needKeyAsked = false, lastOk = null, lastErr = '';
   const chains = {}, timers = {}, fetchedMonths = {};
 
@@ -134,6 +135,7 @@
     putRaw('cloud:master:' + s, h);
   }
   async function pushWinesNow(s, first) {
+    if(!wineWriteAuthorized)return;
     const last = getRaw('cloud:wine:' + s);
     if (!last && !first) return;
     const rows = ensureWineIds(s), h = wineHash(rows);
@@ -142,7 +144,7 @@
     putRaw('cloud:wine:' + s, h);
   }
   function pushWines(s) {
-    if(wineFullReplaceRunning)return Promise.resolve();
+    if(!wineWriteAuthorized||wineFullReplaceRunning)return Promise.resolve();
     return serial('wines:' + s, async () => {
       if (!CLOUD_URL || !key() || !s) return;
       setBadge('sync');
@@ -207,27 +209,29 @@
   }
 
   /* ---------- 下載：共用酒款 ---------- */
+  /* 酒款雲端為共用基準。不可因本機雜湊不同而回傳舊資料；也不可在第一次拉取時合併舊庫。 */
   async function pullWines(s) {
     if(wineFullReplaceRunning)return;
-    const r = await api({ action: 'wines', store: s });
-    const local = ensureWineIds(s), last = getRaw('cloud:wine:' + s);
-    if (last && wineHash(local) !== last) { await pushWinesNow(s); put('cloud:wothers:' + s, r.others); return; }
-    const key2 = w => (w.sku ? 'sku:' + norm(w.sku) : norm(w.name) + '|' + (Number(w.ml) || ''));
-    const items = r.items.slice(), others = r.others.slice();
-    let added = false;
-    if (!last) {
-      for (const w of local) {
-        const k = key2(w), k2 = norm(w.name) + '|' + (Number(w.ml) || '');
-        const hit = c => key2(c) === k || norm(c.name) + '|' + (Number(c.ml) || '') === k2;
-        if (r.items.some(hit)) continue;
-        const oi = others.findIndex(hit);
-        if (oi >= 0) { items.push(others.splice(oi, 1)[0]); added = true; continue; }
-        items.push(w); added = true;
-      }
+    const result=await api({action:'wines',store:s});
+    if(!Array.isArray(result.items))throw Error(s+' 雲端酒款格式錯誤，保留本機資料');
+    const remote=result.items,local=(wineDb()[s]||[]);
+    const descCount=list=>list.filter(x=>String(x.desc||'').trim()).length;
+    const rd=descCount(remote),ld=descCount(local);
+    // 每次下載前留下本機資料副本，避免另一台電腦舊版本破壞介紹文。
+    if(local.length && (wineHash(local)!==wineHash(remote))){
+      try{
+        const backupKey='wine:local-before-cloud:'+s;
+        put(backupKey,{saved:new Date().toISOString(),rows:local});
+      }catch(e){console.warn('酒款備份失敗',e)}
     }
-    const d = wineDb(); d[s] = items; saveWineDb();
-    put('cloud:wothers:' + s, others);
-    if (added) await pushWinesNow(s, true); else putRaw('cloud:wine:' + s, wineHash(items));
+    if(!remote.length || (local.length && rd<ld)){
+      lastErr=s+' 雲端只有 '+remote.length+' 筆／'+rd+' 筆介紹文，本機有 '+local.length+' 筆／'+ld+' 筆介紹文；為防資料流失已保留本機資料。請使用最新版酒單重新匯入雲端。';
+      setBadge();
+      return;
+    }
+    const db0=wineDb();db0[s]=remote;
+    saveWineDb();put('cloud:wothers:'+s,Array.isArray(result.others)?result.others:[]);
+    putRaw('cloud:wine:'+s,wineHash(remote));
   }
 
   /* ---------- 進入店別時的完整同步 ---------- */
@@ -368,7 +372,7 @@
     if (applying || this !== LS) return;
     const m = /^(ordersV2|wineOrdersV3):(.+)$/.exec(k);
     if (m) { const kind = m[1] === 'ordersV2' ? 'food' : 'wine', s = m[2]; pushSoon(kind + s, () => pushOrders(kind, s)); }
-    if (k === KEYS.wines) STORES.forEach(s => pushSoon('wines' + s, () => pushWines(s)));
+    // 酒款本機編輯不自動上傳，以免另一台電腦的舊介紹文覆蓋雲端。
   };
   if (typeof enter === 'function') {
     const _enter = enter;
@@ -430,32 +434,18 @@
     });
   }
   /* 使用者確認酒款 Excel 更新後，明確同步已存在的兩店酒單 */
+  /* 舊的主檔局部補丁可能不完整；禁止背景更新覆蓋酒款雲端。 */
   window.cloudSyncImportedWines = async function (shops) {
-    if (!CLOUD_URL) return {state:'local',message:'本機酒款已更新；此網站未設定雲端同步'};
-    if (!key()) return {state:'login',message:'本機酒款已更新，請先輸入雲端同步密碼再同步'};
-    const done=[],pending=[];
-    try {
-      for (const s of shops) {
-        if (!STORES.includes(s)) continue;
-        // 首次上傳以前必須先完成雲端主檔拉取，避免舊手機的局部酒單覆蓋完整雲端酒款。
-        if (!getRaw('cloud:wine:' + s)) { pending.push(s); continue; }
-        await serial('wines:' + s, () => pushWinesNow(s,false));
-        done.push(s);
-      }
-      lastErr='';lastOk=new Date();setBadge();
-      return {state:pending.length?'partial':'ok',message:(done.length?done.join('、')+' 已同步酒款。':'')+
-        (pending.length?pending.join('、')+' 尚未建立安全同步基準，已保留本機資料，未覆蓋雲端酒單。':'')};
-    } catch (e) {
-      lastErr=e.message;setBadge();
-      return {state:'error',message:'本機酒款已更新，但雲端同步失敗：'+e.message};
-    }
+    return {state:'protected',message:'酒款雲端已啟用防覆蓋保護。一般更新暫存本機；完整匯入請使用「酒款全量替換」並驗證介紹文。'};
   };
+
   /* 明確覆蓋：僅由酒款全量替換按鈕呼叫。兩店寫入後逐店讀回驗證。 */
   window.cloudReplaceWinesExplicitly = async function (replacement) {
     if (!CLOUD_URL) return {state:'error',message:'尚未設定雲端'};
     if (!key()) return {state:'error',message:'請先登入雲端同步'};
     const done=[];
     wineFullReplaceRunning=true;
+    wineWriteAuthorized=true;
     try {
       for (const shop of ['鳥久','隼']) {
         const rows=replacement[shop];
@@ -464,6 +454,9 @@
           await api({action:'saveWines',store:shop,rows},true);
           const check=await api({action:'wines',store:shop});
           if (!Array.isArray(check.items)||check.items.length!==rows.length) throw Error(shop+' 雲端讀回 '+(check.items?.length||0)+' 筆，預期 '+rows.length);
+          const expectedDescriptions=rows.filter(x=>String(x.desc||'').trim()).length;
+          const actualDescriptions=check.items.filter(x=>String(x.desc||'').trim()).length;
+          if(actualDescriptions!==expectedDescriptions)throw Error(shop+' 酒款介紹文讀回不完整：預期 '+expectedDescriptions+' 筆，實際 '+actualDescriptions+' 筆');
           putRaw('cloud:wine:'+shop,wineHash(rows));
         });
         done.push(shop);
@@ -473,7 +466,7 @@
     } catch(e) {
       lastErr=e.message;setBadge();
       return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message};
-    } finally { wineFullReplaceRunning=false; }
+    } finally { wineFullReplaceRunning=false;wineWriteAuthorized=false; }
   };
   /* 匯入 Excel 後立即同步店別主檔，避免尚未建立 cloud:master 標記時跳過資料 */
   window.cloudSyncImportedFood = async function (shops) {
@@ -496,6 +489,6 @@
       return { state: 'error', stores: done, message: '雲端更新失敗：' + e.message + '。本機匯入資料仍保留，請稍後重試同步' };
     }
   };
-  window.addEventListener('online', () => { if (typeof current !== 'undefined' && current) { pushOrders('food', current); pushOrders('wine', current); pushWines(current); } });
+  window.addEventListener('online', () => { if (typeof current !== 'undefined' && current) { pushOrders('food', current); pushOrders('wine', current); pull(current); } });
   setBadge();
 })();
