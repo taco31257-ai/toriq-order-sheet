@@ -224,9 +224,9 @@
         put(backupKey,{saved:new Date().toISOString(),rows:local});
       }catch(e){console.warn('酒款備份失敗',e)}
     }
-    // 最新正式資料由 2026-12-03 Excel 全量取代，共 2,197 筆且每筆有介紹文。
-    // 舊電腦 2,406 筆不能阻止新的完整主檔下發。
-    const authoritative=(remote.length===2197 && rd===2197);
+    // 最新正式資料由 2026-12-04 Excel 全量取代，共 3,352 筆，其中 4 筆介紹文待補。
+    // 舊電腦 2,197／2,406 筆不能阻止新版 3,352 筆主檔下發。
+    const authoritative=(remote.length===3352 && rd>=3348);
     const incomplete=(remote.length>=2000 && rd/remote.length<0.95);
     if(!remote.length || incomplete || (local.length && rd<ld && !authoritative)){
       lastErr=s+' 雲端 '+remote.length+' 筆／'+rd+' 筆介紹文，本機 '+local.length+' 筆／'+ld+' 筆介紹文；為防資料流失已拒絕套用不完整的雲端酒單。請先從完整 Excel 備份執行全量替換。';
@@ -238,7 +238,7 @@
     const db0=wineDb();db0[s]=remote;
     saveWineDb();put('cloud:wothers:'+s,Array.isArray(result.others)?result.others:[]);
     // 讓未匯入過新版的 Mac / Windows 也能更新本機共用目錄，避免酒類叫貨仍列出被刪除的舊酒款。
-    if(authoritative && typeof sharedDB!=='undefined' && (!Array.isArray(sharedDB.products)||sharedDB.products.length!==2197)){
+    if(authoritative && typeof sharedDB!=='undefined' && (!Array.isArray(sharedDB.products)||sharedDB.products.length!==3352)){
       const products=remote.map((w,i)=>({key:'import:'+String(w.id||i),name:w.name,ml:Number(w.ml),type:w.type||'清酒',suppliers:w.supplier?[String(w.supplier)]:[],stores:{'鳥久':true,'隼':true}}));
       sharedDB={products,quotes:[]};
       try{localStorage.setItem('toriqSharedWineLocalV1',JSON.stringify(sharedDB))}catch(e){console.warn('共用酒款本機更新失敗',e)}
@@ -461,7 +461,7 @@
     try {
       for (const shop of ['鳥久','隼']) {
         const rows=replacement[shop];
-        if (!Array.isArray(rows)||rows.length!==2197) throw Error(shop+' 上傳筆數不正確（預期 2,197）');
+        if (!Array.isArray(rows)||rows.length!==3352) throw Error(shop+' 上傳筆數不正確（預期 3,352）');
         await serial('wines:'+shop,async()=>{
           await api({action:'saveWines',store:shop,rows},true);
           const check=await api({action:'wines',store:shop});
@@ -474,7 +474,7 @@
         done.push(shop);
       }
       lastErr='';lastOk=new Date();setBadge();
-      return {state:'ok',message:'鳥久、隼雲端各已核對 2,197 筆及完整介紹文'};
+      return {state:'ok',message:'鳥久、隼雲端各已核對 3,352 筆（介紹文以來源檔為準）'};
     } catch(e) {
       lastErr=e.message;setBadge();
       return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message};
@@ -492,7 +492,7 @@
         const local=(wineDb()[shop]||[]);
         const ldesc=local.filter(x=>String(x.desc||'').trim()).length;
         result.push(shop+'：雲端 '+rows.length+' 筆／介紹文 '+desc+' 筆；本機 '+local.length+' 筆／介紹文 '+ldesc+' 筆');
-        if(rows.length && desc/rows.length>=.95 && (desc>=ldesc || (rows.length===2197&&desc===2197))) await serial('wines:'+shop,()=>pullWines(shop));
+        if(rows.length && desc/rows.length>=.95 && (desc>=ldesc || (rows.length===3352&&desc>=3348))) await serial('wines:'+shop,()=>pullWines(shop));
       }catch(e){result.push(shop+'：讀取失敗 '+e.message)}
     }
     if(typeof current!=='undefined'&&current)refreshView(current);
