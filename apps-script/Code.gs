@@ -236,9 +236,9 @@ function saveMaster_(store, vendors, items) {
 function replaceFoodCatalog_(vendors, products, stores) {
   if (!Array.isArray(vendors) || vendors.length !== 31 ||
       !Array.isArray(products) || products.length !== 489 ||
-      !stores || !Array.isArray(stores['鳥久']) || stores['鳥久'].length !== 225 ||
+      !stores || !Array.isArray(stores['鳥久']) || stores['鳥久'].length !== 226 ||
       !Array.isArray(stores['隼']) || stores['隼'].length !== 209)
-    throw new Error('12/9 主檔驗證不通過：預期31家廠商、489個品項、鳥久225筆、隼209筆');
+    throw new Error('12/9 主檔驗證不通過：預期31家廠商、489個品項、鳥久226筆、隼209筆');
   const vByName = new Map(), ids = new Set(), settings = {};
   for (const v of vendors) {
     const name = str_(v.name).trim();
