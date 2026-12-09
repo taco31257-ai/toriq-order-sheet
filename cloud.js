@@ -68,6 +68,65 @@
     return rows;
   }
 
+
+  /* 只封存系統自動產生的舊備份，絕不動叫貨紀錄及正式主檔。 */
+  const AUTO_BACKUP_PREFIXES=['food:local-before-cloud:','food:snapshot-before-repair:','wine:local-before-cloud:'];
+  function backupStore(){
+    return new Promise((resolve,reject)=>{
+      if(!window.indexedDB)return reject(Error('IndexedDB 不可用'));
+      const request=indexedDB.open('toriq-auto-backups-v1',1);
+      request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('items'))request.result.createObjectStore('items')};
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error||Error('資料庫開啟失敗'));
+    });
+  }
+  function archiveWrite(db,k,value){
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('items','readwrite');
+      tx.objectStore('items').put(value,k);
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error||Error('封存寫入失敗'));
+      tx.onabort=()=>reject(tx.error||Error('封存中斷'));
+    });
+  }
+  function archiveRead(db,k){
+    return new Promise((resolve,reject)=>{
+      const req=db.transaction('items','readonly').objectStore('items').get(k);
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error||Error('封存讀回失敗'));
+    });
+  }
+  async function archiveOldAutomaticBackups(){
+    const keys=[];
+    for(let i=0;i<LS.length;i++){
+      const k=LS.key(i);
+      if(k&&AUTO_BACKUP_PREFIXES.some(p=>k.startsWith(p)))keys.push(k);
+    }
+    if(!keys.length)return {count:0,bytes:0};
+    const db=await backupStore();
+    let count=0,bytes=0;
+    try{
+      for(const k of keys){
+        const value=getRaw(k);
+        if(value===null)continue;
+        await archiveWrite(db,k,value);
+        if(await archiveRead(db,k)!==value)throw Error('封存資料驗證不符：'+k);
+        LS.removeItem(k);
+        count++;bytes+=value.length*2;
+      }
+    }finally{db.close()}
+    return {count,bytes};
+  }
+  window.cloudRepairSafariStorage=async function(){
+    try{
+      const outcome=await archiveOldAutomaticBackups();
+      return {state:'ok',message:outcome.count
+        ?'已封存 '+outcome.count+' 份舊自動備份到 IndexedDB，釋出約 '+(outcome.bytes/1048576).toFixed(2)+' MB。沒有刪除正式品項或叫貨紀錄。請重新檢查雲端品項。'
+        :'沒有找到可安全封存的舊自動備份；沒有更動正式資料。'};
+    }catch(e){
+      return {state:'error',message:'自動備份封存失敗：'+e.message+'。沒有清除正式資料。'};
+    }
+  };
   /* ---------- 連線 ---------- */
   async function api(params, post) {
     if (!CLOUD_URL) throw new Error('off');
@@ -228,14 +287,11 @@
 
   // 以「同一份」已驗證雲端快照更新本機，不重新 GET 造成版本競爭。
   // 僅替換店別主檔、廠商；不動歷史叫貨紀錄及酒款資料。
-  function installVerifiedFoodSnapshot(shop,remote){
+  async function installVerifiedFoodSnapshot(shop,remote){
     if(!Array.isArray(remote.items)||!Array.isArray(remote.vendors)||!remote.items.length)
       throw Error('雲端資料不完整，停止更新');
     const before=readFood(shop);
-    if(before.items?.length){
-      const backup={at:new Date().toISOString(),data:before};
-      put('food:snapshot-before-repair:'+shop,backup);
-    }
+    // Avoid duplicating full catalogs in Safari localStorage before replacing them.
     const next={...before,
       items:remote.items.map(x=>({...x})),
       vendors:remote.vendors.map(x=>({...x})),
@@ -243,7 +299,12 @@
     try {
       put(KEYS.food+shop,next);
     } catch(e) {
-      throw Error('寫入失敗，沒有清除原始資料：'+e.message+'。若是儲存空間不足，請先由管理員備份後清理舊版快取。');
+      if(String(e.message).includes('QuotaExceededError')){
+        const out=await archiveOldAutomaticBackups();
+        if(!out.count)throw Error('Safari 空間仍不足，無可封存的自動備份。請保持舊資料，待正式主檔改用 IndexedDB。');
+        try{put(KEYS.food+shop,next)}
+        catch(second){throw Error('封存 '+out.count+' 份自動備份後仍無法儲存主檔：'+second.message)}
+      }else throw Error('寫入失敗，沒有清除原始資料：'+e.message);
     }
     const saved=readFood(shop);
     const byId=new Map((saved.items||[]).map(x=>[String(x.id),x]));
