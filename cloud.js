@@ -73,10 +73,30 @@
     if (!CLOUD_URL) throw new Error('off');
     if (!key()) throw new Error('nokey');
     const body = Object.assign({ key: key() }, params);
-    const res = post
-      ? await fetch(CLOUD_URL, { method: 'POST', body: JSON.stringify(body) })
-      : await fetch(CLOUD_URL + '?' + new URLSearchParams(body), { cache: 'no-store' });
-    const j = await res.json();
+    // Safari may occasionally fail a redirected Apps Script read with "Load failed".
+    // Retry only read-only requests. Never automatically retry POST: an order might be duplicated.
+    let res;
+    if(post){
+      try{res=await fetch(CLOUD_URL,{method:'POST',body:JSON.stringify(body)})}
+      catch(e){throw new Error('雲端寫入連線中斷（'+(e?.message||e)+'）。請先查看紀錄確認是否已寫入，勿直接重複送出。')}
+    }else{
+      let issue=null;
+      for(let attempt=0;attempt<3;attempt++){
+        try{
+          const query=new URLSearchParams({...body,_nocache:String(Date.now())+'-'+attempt});
+          res=await fetch(CLOUD_URL+'?'+query.toString(),{cache:'no-store',redirect:'follow'});
+          if(!res.ok)throw new Error('HTTP '+res.status);
+          break;
+        }catch(e){
+          issue=e;
+          if(attempt<2)await new Promise(resolve=>setTimeout(resolve,450*(attempt+1)));
+        }
+      }
+      if(!res)throw new Error('雲端讀取連線失敗，已重試3次（'+(issue?.message||issue)+'）。請確認 Safari 可存取 script.google.com，或切換 Wi-Fi／行動網路後重試。');
+    }
+    let j;
+    try{j=await res.json()}catch(e){throw new Error('雲端回傳資料無法解析：'+(e?.message||e))}
+
     if (!j.ok && j.error === 'auth') { try { LS.removeItem('cloud:key'); } catch (e) { } throw new Error('auth'); }
     if (!j.ok) throw new Error(j.error || '同步失敗');
     if (j.v !== API_VERSION) throw new Error('old');
