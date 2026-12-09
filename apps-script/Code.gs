@@ -1,5 +1,5 @@
 /**
- * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.4：保留單位文字的安全庫存及兩店各自商品備註）
+ * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.5：酒款新增米種、酵母、酒造地區、燒酎原料，支援 Excel 主檔匯入）
  *
  * 第一次使用／更新程式：
  *   1. 把下面 SYNC_KEY 改成你的同步密碼（與舊版相同即可，手機不用重新輸入）
@@ -15,11 +15,13 @@ const SH = { vendors: '廠商', items: '品項', wines: '酒款', log: '叫貨�
 const HEAD = {
   vendors: ['廠商ID', '廠商', '送貨星期', '注意事項'],
   items: ['品項ID', '廠商ID', '廠商', '品名', '單價', '單位', '隼使用台', '隼平日', '隼假日', '鳥久使用台', '鳥久平日', '鳥久假日', '隼商品備註', '鳥久商品備註', '隼叫貨頻率', '鳥久叫貨頻率'],
-  wines: ['酒款ID', '酒名', '酒種', '容量ml', '售價', '杯價', '進價', '代理商', '料號', '介紹', '隼使用', '鳥久使用'],
+  wines: ['酒款ID', '酒名', '酒種', '容量ml', '售價', '杯價', '進價', '代理商', '料號', '介紹', '隼使用', '鳥久使用', '米種', '酵母', '酒造地區', '燒酎原料'],
   log: ['單號', '類型', '門市', '叫貨時間', '送貨日期', '廠商', '叫貨人', '品項', '數量', '單位', '單價', '小計', '原始資料']
 };
 const ITEM_STORE_COL = { '隼': 6, '鳥久': 9 };   // 使用台、平日、假日（0 起算）
 const WINE_STORE_COL = { '隼': 10, '鳥久': 11 };
+const WINE_ATTR_COL = { rice: 12, yeast: 13, region: 14, material: 15 };   // v3.5：米種、酵母、酒造地區、燒酎原料
+const WINE_SCHEMA = 2;
 const ITEM_NOTE_COL = { '隼': 12, '鳥久': 13 };
 const ITEM_FREQUENCY_COL = { '隼': 14, '鳥久': 15 };
 
@@ -130,7 +132,7 @@ function doPost(e) {
 function handle_(p) {
   try {
     if (String(p.key || '') !== SYNC_KEY || SYNC_KEY === '請改成你的同步密碼') return json_({ ok: false, error: 'auth' });
-    if (p.action === 'ping') return json_({ ok: true, version: 3 });
+    if (p.action === 'ping') return json_({ ok: true, version: 3, wineSchema: WINE_SCHEMA });
     if (STORES.indexOf(p.store) < 0) return json_({ ok: false, error: '門市不正確' });
     switch (p.action) {
       case 'master': return json_(getMaster_(p.store));
@@ -140,6 +142,7 @@ function handle_(p) {
       case 'wines': return json_(getWines_(p.store));
       case 'saveWines': return json_(withLock_(() => saveWines_(p.store, p.rows)));
       case 'addWines': return json_(withLock_(() => addWines_(p.rows, p.stores)));
+      case 'importWineMaster': return json_(withLock_(() => importWineMaster_(p.rows)));
       case 'history': return json_(getHistory_(p.store, p.kind, p.from, p.to));
       case 'saveOrder': return json_(withLock_(() => saveOrder_(p.store, p.kind, p.order)));
       case 'deleteOrder': return json_(withLock_(() => deleteOrder_(p.store, p.id)));
@@ -298,7 +301,13 @@ function replaceFoodCatalog_(vendors, products, stores) {
 /* ---------- 酒款 ---------- */
 function wineView_(r) {
   return { id: str_(r[0]), name: str_(r[1]), type: str_(r[2]) || '清酒', ml: num_(r[3]) === '' ? '' : Number(r[3]), price: num_(r[4]), cup: num_(r[5]),
-    cost: num_(r[6]), supplier: str_(r[7]), sku: str_(r[8]), desc: str_(r[9]) };
+    cost: num_(r[6]), supplier: str_(r[7]), sku: str_(r[8]), desc: str_(r[9]),
+    rice: str_(r[12]), yeast: str_(r[13]), region: str_(r[14]), material: str_(r[15]) };
+}
+function ensureWineHead_() {
+  const sh = sheet_('wines'), w = HEAD.wines.length;
+  const cur = sh.getRange(1, 1, 1, w).getValues()[0];
+  if (cur.join('|') !== HEAD.wines.join('|')) sh.getRange(1, 1, 1, w).setValues([HEAD.wines]).setFontWeight('bold').setBackground('#e9eee7');
 }
 function getWines_(store) {
   const c = WINE_STORE_COL[store];
@@ -308,7 +317,7 @@ function getWines_(store) {
   if (changed) writeAll_('wines', rows);
   const items = [], others = [];
   rows.forEach(r => (used_(r[c]) ? items : others).push(wineView_(r)));
-  return { ok: true, items, others };
+  return { ok: true, items, others, wineSchema: WINE_SCHEMA };
 }
 function saveWines_(store, list) {
   if (!Array.isArray(list)) return { ok: false, error: '資料不完整' };
@@ -322,6 +331,7 @@ function saveWines_(store, list) {
     if (!row) { row = [id, '', '', '', '', '', '', '', '', '', '', '']; rows.push(row); byId[id] = row; }
     row[1] = str_(w.name); row[2] = str_(w.type); row[3] = num_(w.ml); row[4] = num_(w.price); row[5] = num_(w.cup);
     row[6] = num_(w.cost); row[7] = str_(w.supplier).trim(); row[8] = str_(w.sku); row[9] = str_(w.desc); row[c] = 'v';
+    Object.keys(WINE_ATTR_COL).forEach(k => { if (w[k] !== undefined) row[WINE_ATTR_COL[k]] = str_(w[k]).trim(); });
   });
   rows.forEach(r => { if (!keep.has(String(r[0])) && used_(r[c])) r[c] = ''; });
   writeAll_('wines', rows);
@@ -350,6 +360,32 @@ function addWines_(list, stores) {
   });
   writeAll_('wines', rows);
   return { ok: true, added, updated };
+}
+
+/* 酒款 Excel 主檔匯入（v3.5）：依酒款ID新增或更新，兩店使用依 Excel 的「是／否」設定。
+   Excel 沒有的酒款完全不動；料號保留原值。 */
+function importWineMaster_(list) {
+  if (!Array.isArray(list) || !list.length) return { ok: false, error: '資料不完整' };
+  ensureWineHead_();
+  const rows = values_('wines').filter(r => String(r[1]).trim());
+  const byId = {}; rows.forEach(r => byId[String(r[0])] = r);
+  let added = 0, updated = 0;
+  const seen = {};
+  list.forEach(w => {
+    const id = str_(w.id).trim(); if (!id || !str_(w.name).trim() || seen[id]) return; seen[id] = 1;
+    let row = byId[id];
+    if (!row) { row = Array(HEAD.wines.length).fill(''); row[0] = id; rows.push(row); byId[id] = row; added++; } else updated++;
+    row[1] = str_(w.name).trim(); row[2] = str_(w.type).trim() || row[2] || '清酒';
+    if (num_(w.ml) !== '') row[3] = num_(w.ml);
+    if (num_(w.price) !== '') row[4] = num_(w.price);
+    if (num_(w.cup) !== '') row[5] = num_(w.cup);
+    if (num_(w.cost) !== '') row[6] = num_(w.cost);
+    row[7] = str_(w.supplier).trim(); row[9] = str_(w.desc);
+    Object.keys(WINE_ATTR_COL).forEach(k => row[WINE_ATTR_COL[k]] = str_(w[k]).trim());
+    if (w.stores) STORES.forEach(s => { if (w.stores[s] !== undefined) row[WINE_STORE_COL[s]] = w.stores[s] ? 'v' : ''; });
+  });
+  writeAll_('wines', rows);
+  return { ok: true, added, updated, total: rows.length, wineSchema: WINE_SCHEMA };
 }
 
 /* 一次性整理：品項空白時匯入成本主表；既有酒款標成兩店都有 */

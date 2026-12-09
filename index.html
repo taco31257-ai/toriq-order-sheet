@@ -12,7 +12,7 @@
 .food-cat-filter button:focus-visible{outline:3px solid #9fbbe8;outline-offset:2px}
 .food-cat-hint{font-size:12px;color:#657369;margin:-5px 0 12px}
 @media(min-width:750px){.food-cat-filter button{min-width:85px}}
-</style><header id="top"><b id="heading">鳥久 × 隼｜店內管理系統</b><div class="muted" style="color:#ddd">V6.53 移除共用酒品庫入口（2026-12-09）</div></header><div id="nav" style="max-width:1100px;margin:auto;padding:12px;display:none"><button onclick="home()">返回店別</button> <button onclick="menu()">功能首頁</button></div><section id="landing" style="max-width:700px;margin:24px auto"></section><main id="wine" style="display:none"><section><button class="alt" onclick="wineHub()">返回酒類管理</button><h2>01 酒款資料庫</h2><div class="row"><select id="shop" hidden style="display:none"><option>隼</option><option>鳥久</option></select><select id="filter" hidden style="display:none"><option>全部</option><option>清酒</option><option>燒酎</option><option>利口酒</option><option>其他</option></select></div><div id="manualTabs" class="wine-tabs"></div><label>搜尋酒名／代理商</label><input id="search" placeholder="例如：不動、久利"><div id="count" class="muted"></div><div id="list" class="list"></div><div class="row"><button id="new" class="alt">＋ 新增酒款</button><button id="export" class="alt">匯出 CSV</button></div><label>舊版 CSV 匯入（仍可使用）</label><input type="file" id="import" accept=".csv"><p class="muted">目前為公開手機測試站：隼酒款名稱、分類、容量、整瓶／單杯售價與介紹文來自店內提供的資料；進價未公開。編輯與匯入資料只存本機瀏覽器，兩店互不共用。</p><div id="quoteImporter" class="importer" hidden style="display:none"><!-- 已停用：酒款改用 JSON 匯入工具（新增酒款／全量替換）。保留元素以免載入時綁定出錯 --><h2>酒商報價單上傳 → 自動整理入庫（樂酌格式已支援）</h2><p class="muted">支援 CSV、Excel（.xls / .xlsx）、文字型 PDF。已新增樂酌「商品型錄」分行辨識。PDF 會試著整理文字，但不同酒商排版可能辨識不完整，請一定檢查後再匯入。掃描照片及複雜 PDF 尚需雲端 AI 辨識。</p><label>報價單檔案</label><input type="file" id="quoteFile" accept=".csv,.tsv,.xls,.xlsx,.pdf,application/pdf"><label>指定酒商／代理商（選填，會覆蓋檔案中的空白代理商）</label><input id="quoteSupplier" placeholder="例如：樂酌、久利、瑩頤"><div class="row"><button id="rakuQuick" type="button" style="background:#53643c">一鍵載入樂酌型錄（123筆）</button></div><p class="muted">樂酌型錄已先整理好名稱、容量、料號及分類；點擊可加入目前選定店別，<b>不含通路價與店內進價</b>。同料號不會重複新增。</p><div class="row"><button id="quoteAnalyze" type="button">辨識報價單</button><button class="alt" id="quoteClear" type="button">清除預覽</button></div><div class="quote-note">手機提醒：從 LINE 開啟時，建議點右上角「⋯」改用 Safari / Chrome，再選擇 PDF。PDF 需使用網路載入解析元件。<br>「通路價」是型錄原文，<b>不保證等於實際進貨成本</b>；請確認後才存入進價欄。</div><div id="quoteStatus" role="status" class="muted"></div><div id="quoteReview" class="quote-review"></div></div><h2>02 酒款編輯</h2><label>酒款名稱</label><input id="name"><div class="row"><div><label>分類</label><select id="type"><option>清酒</option><option>燒酎</option><option>利口酒</option><option>其他</option></select></div><div><label>容量 ml</label><input id="ml"></div></div><div class="row"><div><label>整瓶售價</label><input id="price"></div><div><label>單杯價格</label><input id="cup"></div><div><label>進價</label><input id="cost"></div></div><label>代理商</label><input id="supplier"><label>酒款介紹（完整保留）</label><textarea id="desc" rows="7"></textarea><div class="row"><button id="save">儲存酒款</button><button class="alt" id="del">刪除酒款</button></div></section><section><h2>03 酒標預覽與列印</h2><label>版型：原版優化</label><select id="template" hidden style="display:none"><option value="normal">原版優化</option><option value="long">長文介紹</option><option value="minimal">極簡精品</option><option value="classic">日式職人</option></select><label>介紹文字體上限（pt）</label><input id="font" type="number" min="7" max="12" step="0.5" value="10"><div class="preview" id="preview"></div><p id="warning"></p><label>列印張數</label><input id="qty" type="number" min="1" max="100" value="1"><div class="row" style="margin-top:12px"><button id="add">加入批次清單</button><button id="print">直接列印</button></div><h2 style="margin-top:24px">待列印清單</h2><div id="queue"></div><button id="batch" style="width:100%;margin-top:10px">列印全部</button><p class="muted">Windows 列印視窗選 XP-490B，紙張 50 × 80 mm、比例 100%、關閉頁首尾。手機可預覽，尚無 USB 遠端列印。</p></section></main><section id="shared" style="display:none;max-width:1120px;margin:16px auto">
+</style><header id="top"><b id="heading">鳥久 × 隼｜店內管理系統</b><div class="muted" style="color:#ddd">V6.54 酒款 Excel 上傳更新＋地區／米種／原料搜尋（2026-12-09）</div></header><div id="nav" style="max-width:1100px;margin:auto;padding:12px;display:none"><button onclick="home()">返回店別</button> <button onclick="menu()">功能首頁</button></div><section id="landing" style="max-width:700px;margin:24px auto"></section><main id="wine" style="display:none"><section><button class="alt" onclick="wineHub()">返回酒類管理</button><h2>01 酒款資料庫</h2><div class="row"><select id="shop" hidden style="display:none"><option>隼</option><option>鳥久</option></select><select id="filter" hidden style="display:none"><option>全部</option><option>清酒</option><option>燒酎</option><option>利口酒</option><option>其他</option></select></div><div id="manualTabs" class="wine-tabs"></div><label>搜尋酒名／代理商</label><input id="search" placeholder="例如：不動、久利"><div id="count" class="muted"></div><div id="list" class="list"></div><div class="row"><button id="new" class="alt">＋ 新增酒款</button><button id="export" class="alt">匯出 CSV</button></div><label>舊版 CSV 匯入（仍可使用）</label><input type="file" id="import" accept=".csv"><p class="muted">目前為公開手機測試站：隼酒款名稱、分類、容量、整瓶／單杯售價與介紹文來自店內提供的資料；進價未公開。編輯與匯入資料只存本機瀏覽器，兩店互不共用。</p><div id="quoteImporter" class="importer" hidden style="display:none"><!-- 已停用：酒款改用 JSON 匯入工具（新增酒款／全量替換）。保留元素以免載入時綁定出錯 --><h2>酒商報價單上傳 → 自動整理入庫（樂酌格式已支援）</h2><p class="muted">支援 CSV、Excel（.xls / .xlsx）、文字型 PDF。已新增樂酌「商品型錄」分行辨識。PDF 會試著整理文字，但不同酒商排版可能辨識不完整，請一定檢查後再匯入。掃描照片及複雜 PDF 尚需雲端 AI 辨識。</p><label>報價單檔案</label><input type="file" id="quoteFile" accept=".csv,.tsv,.xls,.xlsx,.pdf,application/pdf"><label>指定酒商／代理商（選填，會覆蓋檔案中的空白代理商）</label><input id="quoteSupplier" placeholder="例如：樂酌、久利、瑩頤"><div class="row"><button id="rakuQuick" type="button" style="background:#53643c">一鍵載入樂酌型錄（123筆）</button></div><p class="muted">樂酌型錄已先整理好名稱、容量、料號及分類；點擊可加入目前選定店別，<b>不含通路價與店內進價</b>。同料號不會重複新增。</p><div class="row"><button id="quoteAnalyze" type="button">辨識報價單</button><button class="alt" id="quoteClear" type="button">清除預覽</button></div><div class="quote-note">手機提醒：從 LINE 開啟時，建議點右上角「⋯」改用 Safari / Chrome，再選擇 PDF。PDF 需使用網路載入解析元件。<br>「通路價」是型錄原文，<b>不保證等於實際進貨成本</b>；請確認後才存入進價欄。</div><div id="quoteStatus" role="status" class="muted"></div><div id="quoteReview" class="quote-review"></div></div><h2>02 酒款編輯</h2><label>酒款名稱</label><input id="name"><div class="row"><div><label>分類</label><select id="type"><option>清酒</option><option>燒酎</option><option>利口酒</option><option>其他</option></select></div><div><label>容量 ml</label><input id="ml"></div></div><div class="row"><div><label>整瓶售價</label><input id="price"></div><div><label>單杯價格</label><input id="cup"></div><div><label>進價</label><input id="cost"></div></div><label>代理商</label><input id="supplier"><label>酒款介紹（完整保留）</label><textarea id="desc" rows="7"></textarea><div class="row"><button id="save">儲存酒款</button><button class="alt" id="del">刪除酒款</button></div></section><section><h2>03 酒標預覽與列印</h2><label>版型：原版優化</label><select id="template" hidden style="display:none"><option value="normal">原版優化</option><option value="long">長文介紹</option><option value="minimal">極簡精品</option><option value="classic">日式職人</option></select><label>介紹文字體上限（pt）</label><input id="font" type="number" min="7" max="12" step="0.5" value="10"><div class="preview" id="preview"></div><p id="warning"></p><label>列印張數</label><input id="qty" type="number" min="1" max="100" value="1"><div class="row" style="margin-top:12px"><button id="add">加入批次清單</button><button id="print">直接列印</button></div><h2 style="margin-top:24px">待列印清單</h2><div id="queue"></div><button id="batch" style="width:100%;margin-top:10px">列印全部</button><p class="muted">Windows 列印視窗選 XP-490B，紙張 50 × 80 mm、比例 100%、關閉頁首尾。手機可預覽，尚無 USB 遠端列印。</p></section></main><section id="shared" style="display:none;max-width:1120px;margin:16px auto">
 <div class="row"><button class="alt" onclick="wineHub()">← 酒類管理</button></div>
 <h2>共用酒品主檔｜兩店共用商品、各店獨立使用</h2>
 <div class="quote-note">此功能僅存在目前裝置的瀏覽器，不會跨手機同步。 共用酒款預設鳥久、隼兩店都使用；可手動取消任一店。 匯入符合規則的有效報價，將直接覆蓋兩店售價（500／720／900／1800ml），單杯與整瓶皆進位至十元。2026/11/27稅別規則：瑩頤、樂酌報價未稅（加5%，四捨五入至元）；其他廠商原報價已含稅。特殊搭售價仍需檢查條件。請勿在公用手機匯入正式進價；正式資料上雲端前，必須先設置登入、權限與私有資料庫。</div>
@@ -1012,115 +1012,113 @@ function editItem(id,preset){if(!od.vendors.length)return alert('先新增廠商
 let wAmounts={}, wVendor='', wWho='', wDate='', wNote='', wCat='全部';
 function wineHistory(){try{return JSON.parse(localStorage.getItem('wineOrdersV3:'+current))||[]}catch{return []}}
 
-/* 酒款 Excel 主檔的「異動 JSON」只更新原有酒單中確實能辨識的酒款。
-   未勾選店別=保持原有店別；酒商候選價不可直接覆蓋酒單。 */
-function winePatchNorm(v){return String(v??'').toLowerCase().normalize('NFKC').replace(/[\s　_－-]+/g,'')}
-function winePlanPatch(payload){
- const next={'鳥久':(db['鳥久']||[]).map(d=>({...d})),'隼':(db['隼']||[]).map(d=>({...d}))};
- const stats={matched:0,updated:0,unmatched:[],ambiguous:[],shops:[]};
- const touched=new Set();
- for(const item of payload.changes){
-  const name=winePatchNorm(item.originalName),ml=Number(item.originalMl)||0;
-  for(const shop of ['鳥久','隼']){
-   const list=next[shop],listkey=winePatchNorm(item.newName),newMl=Number(item.newMl)||0;
-   // 按舊名稱＋原容量查找，支援 Excel 修改酒名與容量
-   let candidates=list.map((d,i)=>({d,i})).filter(x=>
-     (winePatchNorm(x.d.name)===name && (!ml||Number(x.d.ml)===ml)) ||
-     (winePatchNorm(x.d.name)===listkey && (!newMl||Number(x.d.ml)===newMl)) ||
-     String(x.d.excelId||'')===String(item.id)
-   );
-   if(candidates.length>1){
-    const byId=candidates.filter(x=>String(x.d.excelId||'')===String(item.id));
-    if(byId.length===1)candidates=byId;
-    else {
-     const old=item.original||{};
-     const scores=candidates.map(x=>{
-      let score=0;
-      if(old.supplier&&winePatchNorm(x.d.supplier)===winePatchNorm(old.supplier))score+=5;
-      if(old.price!=null&&Number(x.d.price)===Number(old.price))score+=2;
-      if(old.cost!=null&&Number(x.d.cost)===Number(old.cost))score+=2;
-      if(old.cup!=null&&Number(x.d.cup)===Number(old.cup))score+=1;
-      return { ...x, score };
-     }).sort((a,b)=>b.score-a.score);
-     if(scores[0]&&scores[0].score>0&&(!scores[1]||scores[0].score>scores[1].score))candidates=[scores[0]];
-     else {
-      // 只有在原始酒單仍和 Excel 行號對齊時，才安全使用 W0001 行號
-      const index=Number(String(item.id).replace(/^W/i,''))-1,chosen=candidates.find(x=>x.i===index);
-      candidates=chosen?[chosen]:[];
-      if(!chosen){stats.ambiguous.push(shop+'：'+item.originalName);continue}
-     }
-    }
-   }
-   if(!candidates.length){
-    stats.unmatched.push(shop+'：'+item.originalName);
-    continue;
-   }
-   const d=candidates[0].d;
-   for(const [k,val] of Object.entries(item.patch)){
-    if(!['name','type','ml','supplier','cost','price','cup','desc'].includes(k))continue;
-    d[k]=val;
-   }
-   d.excelId=String(item.id);
-   stats.matched++;
-   if(!touched.has(shop))touched.add(shop);
-  }
+/* 酒款 Excel 主檔上傳（V6.54）：讀「酒款編輯主檔」工作表，依酒款編號新增／更新，
+   米種、酵母、酒造地區、燒酎原料一併寫入雲端；Excel 沒有的酒款不動。 */
+const WINE_XLSX_COLS={id:['酒款編號','酒款ID'],name:['酒名'],type:['酒種'],ml:['容量ml','容量'],supplier:['主要酒商／代理商','代理商','酒商'],
+ cost:['舊版進價（元）','進價（元）','進價'],price:['整瓶售價（元）','售價（元）','售價'],cup:['單杯售價（元）','杯價（元）','杯價'],
+ desc:['酒款介紹／酒標文案','介紹'],'鳥久':['鳥久使用'],'隼':['隼使用'],rice:['米種'],yeast:['酵母'],region:['酒造地區','地區'],material:['燒酎原料','原料']};
+function wineXlsxParse(buf){
+ const wb=XLSX.read(buf,{type:'array'});
+ const pick=wb.SheetNames.find(n=>n==='酒款編輯主檔')||wb.SheetNames.find(n=>{
+  const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''})[0]||[];return r.includes('酒款編號')&&r.includes('酒名')});
+ if(!pick)throw Error('找不到「酒款編輯主檔」工作表（需有「酒款編號」「酒名」欄）');
+ const grid=XLSX.utils.sheet_to_json(wb.Sheets[pick],{header:1,defval:'',raw:true});
+ const head=(grid[0]||[]).map(x=>String(x).trim()),col={};
+ for(const [k,names] of Object.entries(WINE_XLSX_COLS))col[k]=head.findIndex(h=>names.includes(h));
+ for(const k of ['id','name','ml'])if(col[k]<0)throw Error('Excel 缺少「'+WINE_XLSX_COLS[k][0]+'」欄');
+ const yes=v=>v===true||['是','v','V','Y','y','TRUE','true','1','✓'].includes(String(v).trim());
+ const num=v=>{const s=String(v??'').replace(/[,\s]/g,''),n=Number(s);return s!==''&&Number.isFinite(n)?n:null};
+ const rows=[],errors=[],seen=new Set();
+ grid.slice(1).forEach((r,i)=>{
+  const g=k=>col[k]>=0?r[col[k]]:'',s=k=>String(g(k)??'').trim();
+  const id=s('id'),name=s('name');
+  if(!id&&!name)return;
+  if(!id||!name){errors.push('第'+(i+2)+'列缺少酒款編號或酒名');return}
+  if(seen.has(id)){errors.push('酒款編號重複：'+id);return}
+  seen.add(id);
+  const ml=num(g('ml'))||0,cost=num(g('cost'));
+  let price=num(g('price')),cup=num(g('cup'));
+  // 售價欄若是公式未計算或空白，依網站定價規則重算
+  if(price===null&&cost>0){const e=winePriceEstimate(ml,cost);if(e){price=e.bottle;if(cup===null)cup=e.cup||null}}
+  const w={id,name,type:s('type')||'清酒',ml,cost:cost??'',price:price??'',cup:cup??'',supplier:s('supplier'),desc:s('desc'),
+   rice:s('rice'),yeast:s('yeast'),region:s('region'),material:s('material'),stores:{}};
+  for(const shop of ['鳥久','隼'])if(col[shop]>=0)w.stores[shop]=yes(g(shop));
+  rows.push(w);
+ });
+ return {sheet:pick,rows,errors};
+}
+function winePlanXlsx(parsed){
+ const cur=new Map();
+ for(const shop of ['鳥久','隼'])for(const d of (db[shop]||[])){const k=String(d.id||'');if(!k)continue;const o=cur.get(k)||{d,stores:{}};o.stores[shop]=true;cur.set(k,o)}
+ const fields=['name','type','ml','supplier','cost','price','cup','desc','rice','yeast','region','material'];
+ const st={added:[],changed:[],same:0,storeChanges:0,untouched:0};
+ const ids=new Set(parsed.rows.map(w=>w.id));
+ for(const w of parsed.rows){
+  const o=cur.get(w.id);
+  if(!o){st.added.push(w);continue}
+  const diff=fields.filter(f=>String(o.d[f]??'').trim()!==String(w[f]??'').trim());
+  const sc=['鳥久','隼'].filter(s=>w.stores[s]!==undefined&&!!o.stores[s]!==w.stores[s]);
+  if(sc.length)st.storeChanges++;
+  if(diff.length||sc.length)st.changed.push({w,diff,sc});else st.same++;
  }
- stats.updated=stats.matched;
- stats.shops=[...touched];
- return {next,stats};
+ for(const k of cur.keys())if(!ids.has(k))st.untouched++;
+ return st;
 }
 function winePatchPanel(){
  const host=document.createElement('section');host.style.cssText='margin-top:18px;border:2px solid #53643c;padding:14px;border-radius:10px;background:white';
- host.innerHTML='<h2>酒款 Excel 主檔更新（不覆蓋店別）</h2><p class="muted">請上傳這次產生的「酒類資料更新檔 JSON」。僅更新有修改的酒名、酒種、容量、酒商、進價、售價及酒款介紹；空白店別不會將全部酒款上架。酒商報價候選不會自動覆蓋。系統會先備份原資料。</p><input type="file" id="winePatchFile" accept=".json,application/json"><p id="winePatchStatus" class="muted">尚未選取更新檔</p><div class="row"><button type="button" id="winePatchApply" disabled>確認更新現有酒單</button><button type="button" class="alt" id="winePatchBackup">下載目前酒單備份</button></div>';
+ host.innerHTML='<h2>酒款 Excel 主檔更新</h2><p class="muted">上傳「酒類共用資料庫」Excel（工作表：酒款編輯主檔）。依「酒款編號」新增或更新酒名、酒種、容量、酒商、進價、售價、杯價、介紹、米種、酵母、酒造地區、燒酎原料，以及兩店「是／否」使用。Excel 沒有的酒款不會刪除；售價空白時依網站定價規則自動計算；更新前自動備份。</p><input type="file" id="winePatchFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><div id="winePatchStatus" class="muted">尚未選取 Excel</div><div class="row"><button type="button" id="winePatchApply" disabled>確認更新酒款（兩店）</button><button type="button" class="alt" id="winePatchBackup">下載目前酒單備份</button></div>';
  const file=host.querySelector('#winePatchFile'),label=host.querySelector('#winePatchStatus'),apply=host.querySelector('#winePatchApply');
- let draft=null,plan=null;
+ let parsed=null;
  host.querySelector('#winePatchBackup').onclick=()=>{
   const blob=new Blob([JSON.stringify({format:'toriq-wine-local-backup-v1',saved:new Date().toISOString(),wines:db},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download='鳥久隼_現有酒單備份_'+new Date().toISOString().slice(0,10)+'.json';
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
+ const say=html=>{label.innerHTML=html};
+ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const FN={name:'酒名',type:'酒種',ml:'容量',supplier:'酒商',cost:'進價',price:'售價',cup:'杯價',desc:'介紹',rice:'米種',yeast:'酵母',region:'地區',material:'原料'};
  file.onchange=async()=>{
-  draft=null;plan=null;apply.disabled=true;
+  parsed=null;apply.disabled=true;
+  const f=file.files&&file.files[0];if(!f)return;
+  say('讀取中…');
   try{
-   const payload=JSON.parse(await file.files[0].text());
-   if(payload.format!=='toriq-wine-main-patch-v1'||!Array.isArray(payload.changes)||payload.changes.length>2000)throw Error('這不是酒類主檔更新用 JSON');
-   for(const item of payload.changes){if(!/^W\d{4,}$/.test(String(item.id))||!item.originalName||!item.patch||typeof item.patch!=='object')throw Error('部分酒款缺少比對資訊')}
-   plan=winePlanPatch(payload);draft=payload;
-   const s=plan.stats;
-   label.textContent='已讀取 '+payload.changes.length+' 筆有異動酒款。現有酒單可比對 '+s.matched+' 筆（含兩店），無法比對 '+s.unmatched.length+' 筆，重名待核 '+s.ambiguous.length+' 筆；未比對的項目會跳過，不新增、不刪除。';
-   apply.disabled=s.matched===0;
-  }catch(e){label.textContent='讀取失敗：'+e.message}
+   if(typeof XLSX==='undefined')throw Error('Excel 讀取元件尚未載入，請確認網路後重新整理');
+   parsed=wineXlsxParse(await f.arrayBuffer());
+   if(!parsed.rows.length)throw Error('沒有可匯入的酒款');
+   const st=winePlanXlsx(parsed);parsed.stats=st;
+   const sample=st.changed.slice(0,8).map(x=>'<li>'+esc(x.w.id+' '+x.w.name)+'：'+esc([...x.diff.map(f=>FN[f]),...x.sc.map(s=>s+'使用')].join('、'))+'</li>').join('');
+   const use=['鳥久','隼'].map(s=>s+'使用 '+parsed.rows.filter(w=>w.stores[s]).length+' 款').join('｜');
+   let html='<b>'+esc(f.name)+'</b>：共 '+parsed.rows.length+' 款（'+use+'）'+
+    '<br>新增 <b>'+st.added.length+'</b>｜更新 <b>'+st.changed.length+'</b>（含店別變更 '+st.storeChanges+'）｜無變動 '+st.same+'｜Excel 未列、保持不動 '+st.untouched+
+    (parsed.errors.length?'<br><span style="color:#a33">略過 '+parsed.errors.length+' 列：'+esc(parsed.errors.slice(0,5).join('；'))+(parsed.errors.length>5?'…':'')+'</span>':'')+
+    (sample?'<details style="margin-top:6px"><summary>更新內容範例</summary><ul>'+sample+'</ul></details>':'');
+   apply.disabled=!(st.added.length||st.changed.length);
+   if(apply.disabled)html+='<br>酒款與目前資料相同，不需要更新。';
+   say(html);
+  }catch(e){parsed=null;say('<span style="color:#a33">無法讀取：'+esc(e.message)+'</span>')}
  };
  apply.onclick=async()=>{
-  if(!draft)return;
-  // 匯入前重新比對，避免使用者在確認前已調整酒單
-  const result=winePlanPatch(draft),s=result.stats;
-  if(!confirm('確認更新現有酒單 '+s.matched+' 筆嗎？\n未能匹配者 '+s.unmatched.length+' 筆會跳過；酒類叫貨紀錄及兩店使用狀態不變。'))return;
-  apply.disabled=true;label.textContent='備份現有酒單…';
-  const previous=localStorage.getItem('wineLabelV1'),snapshot=JSON.stringify(db);
+  if(!parsed)return;
+  const st=parsed.stats;
+  if(!confirm('確認以 Excel 更新酒款？\n新增 '+st.added.length+' 款、更新 '+st.changed.length+' 款，兩店同時套用。\nExcel 沒有的 '+st.untouched+' 款保持不動。'))return;
+  if(typeof window.cloudImportWineMaster!=='function'){alert('雲端同步模組尚未載入，請重新整理後再試');return}
+  apply.disabled=true;say('備份目前酒單…');
   try{
-   await foodBackupWrite('wine:before-excel-patch:'+new Date().toISOString(),{saved:new Date().toISOString(),wines:snapshot,source:draft.source});
-   const updated={...db,'鳥久':result.next['鳥久'],'隼':result.next['隼']};
-   localStorage.setItem('wineLabelV1',JSON.stringify(updated));
-   db=updated;
-   let syncMsg='本機已完成，尚未確認其他裝置同步';
-   if(typeof window.cloudSyncImportedWines==='function'){
-    const sync=await window.cloudSyncImportedWines(s.shops);
-    syncMsg=sync.message||syncMsg;
-   }
-   label.textContent='完成：'+s.matched+' 筆酒款記錄更新；跳過 '+s.unmatched.length+' 筆無匹配、'+s.ambiguous.length+' 筆重名。'+syncMsg;
-   alert(label.textContent);wineHub();
+   await foodBackupWrite('wine:before-excel-import:'+new Date().toISOString(),{saved:new Date().toISOString(),wines:JSON.stringify(db)});
+   say('上傳雲端並逐店核對中，約需 10～30 秒，請勿關閉頁面…');
+   const r=await window.cloudImportWineMaster(parsed.rows);
+   if(r.state!=='ok')throw Error(r.message);
+   alert(r.message);wineHub();
   }catch(e){
-   try{if(previous===null)localStorage.removeItem('wineLabelV1');else localStorage.setItem('wineLabelV1',previous);db=JSON.parse(snapshot)}catch{}
-   label.textContent='更新未完成：'+e.message+'。請不要清除網站資料';
-   apply.disabled=false;
+   say('<span style="color:#a33">更新未完成：'+esc(e.message)+'</span>');apply.disabled=false;
   }
  };
  return host;
 }
 function wineHub(){show('landing');$('heading').textContent=current+'居酒屋｜酒類管理';$('landing').innerHTML='<h2>酒類管理</h2><div class="row"><button onclick="startWineOrder()">酒類叫貨</button><button onclick="wineHist()">叫貨紀錄</button></div><div class="row" style="margin-top:12px"><button onclick="openWine()">手動酒標列印</button><button onclick="openWine()">酒款資料管理</button></div>';$('landing').append(winePatchPanel());/* 已移除：12/4 全量替換、12/9 新增331筆（一次性匯入工具）與跨裝置檢查 */}
-function startWineOrder(){wCat='全部';wAmounts={};wVendor='';wWho='';wDate='';wNote='';wineOrder()}
+let wAttr={};
+function startWineOrder(){wAttr={};wCat='全部';wAmounts={};wVendor='';wWho='';wDate='';wNote='';wineOrder()}
 
 function supplierWineCatalog(){
  sharedLoad();
@@ -1146,6 +1144,7 @@ function supplierWineCatalog(){
   const base=Number(d?.cost)>0?Number(d.cost):0;
   const row={id:'wine:'+identity,name,ml:size,type:type||d?.type||'清酒',supplier:vendor,cost:quoted||base,
     price:Number(d?.price)||0,cup:Number(d?.cup)||0,desc:d?.desc||'',
+    rice:d?.rice||'',yeast:d?.yeast||'',region:d?.region||'',material:d?.material||'',
     costLabel:quoted?'含稅進貨價（酒商報價）':base?'酒款主檔進價':'尚未設定進價'};
   if(!old){seen.set(identity,row);out.push(row)}
   else if(quoted>0 && (old.costLabel==='尚未設定進價'||old.costLabel==='酒款主檔進價')){
@@ -1191,7 +1190,19 @@ function wineOrder(){
  const who=field('叫貨人員','ww','input',{value:wWho});
  const date=field('送貨日期','wd','input',{type:'date',value:wDate});
  const tabsEl=document.createElement('div');tabsEl.id='orderTabs';tabsEl.className='wine-tabs';root.append(tabsEl);
- const search=field('搜尋酒款','ws','input',{placeholder:'不選廠商也能搜尋全部酒款名稱、容量或酒商'});
+ const search=field('搜尋酒款','ws','input',{placeholder:'酒名、容量、酒商、地區、米種或原料（例：山形 雄町）'});
+ const attrRow=document.createElement('div');attrRow.className='row';attrRow.id='wineAttrFilters';attrRow.style.cssText='gap:6px;margin-top:6px';
+ for(const [k,lab] of [['region','酒造地區'],['rice','米種'],['material','燒酎原料']]){
+  const counts=new Map();
+  for(const d of orderWineCatalog){const v=String(d[k]||'').trim();if(v)counts.set(v,(counts.get(v)||0)+1)}
+  if(!counts.size)continue;
+  const sel=document.createElement('select');sel.id='wf_'+k;sel.style.cssText='flex:1;min-width:110px';
+  const o0=document.createElement('option');o0.value='';o0.textContent='全部'+lab;sel.append(o0);
+  for(const [v,c] of [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh-Hant'))){const o=document.createElement('option');o.value=v;o.textContent=v+'（'+c+'）';sel.append(o)}
+  sel.value=wAttr[k]||'';sel.onchange=()=>{wAttr[k]=sel.value;wineItems()};
+  attrRow.append(sel);
+ }
+ if(attrRow.childElementCount)root.append(attrRow);
  const printTop=document.createElement('button');printTop.type='button';printTop.className='alt';printTop.textContent='列印已選酒標';printTop.style.cssText='margin:10px 0;width:100%';printTop.onclick=printSelectedWineLabels;root.append(printTop);
  const searchInfo=document.createElement('p');searchInfo.id='wineSearchInfo';searchInfo.className='muted';searchInfo.setAttribute('role','status');root.append(searchInfo);
  const list=document.createElement('div');list.id='wl';root.append(list);
@@ -1231,15 +1242,19 @@ function wineTotal(){
 }
 function wineItems(){
  const list=$('wl');list.replaceChildren();const search=$('ws').value.trim().toLowerCase();
+ const terms=search.split(/[\s　,，]+/).filter(Boolean),attrOn=Object.values(wAttr).some(Boolean);
  const info=$('wineSearchInfo');
- if(info)info.textContent=!wVendor&&!search?'請輸入酒名、容量或酒商，搜尋全部酒款；選擇瓶數後會自動指定對應酒商。':(!wVendor?'正在搜尋所有酒商的酒款，選擇瓶數後自動帶入酒商。':'目前叫貨酒商：'+wVendor+'。可切換「全部廠商」重新跨商搜尋。');
+ if(info)info.textContent=!wVendor&&!search&&!attrOn?'請輸入酒名、容量、酒商、地區、米種或原料，或用下拉選單篩選；選擇瓶數後會自動指定對應酒商。':(!wVendor?'正在搜尋所有酒商的酒款，選擇瓶數後自動帶入酒商。':'目前叫貨酒商：'+wVendor+'。可切換「全部廠商」重新跨商搜尋。');
  let hits=0;
  for(const d of orderWineCatalog){
-  if((wVendor&&d.supplier!==wVendor)||(!wVendor&&!search)||(wCat!=='全部'&&wineType(d.type)!==wCat)||!(d.name.toLowerCase().includes(search)||String(d.ml).includes(search)||String(d.supplier||'').toLowerCase().includes(search)))continue;
+  if((wVendor&&d.supplier!==wVendor)||(!wVendor&&!search&&!attrOn)||(wCat!=='全部'&&wineType(d.type)!==wCat))continue;
+  if(Object.entries(wAttr).some(([k,v])=>v&&String(d[k]||'').trim()!==v))continue;
+  if(search&&!terms.every(q=>[d.name,d.ml+'ml',d.supplier,d.region,d.rice,d.yeast,d.material].some(x=>String(x||'').toLowerCase().includes(q))))continue;
   hits++;
   const item=document.createElement('div');item.className='item';
   const title=document.createElement('b');title.textContent=d.name+'｜'+d.ml+'ml';
-  const details=document.createElement('div');details.className='muted';details.textContent='酒商：'+(d.supplier||'未指定')+'｜'+(d.costLabel||'進價')+' '+(Number(d.cost)>0?'NT$ '+Number(d.cost).toLocaleString():'未填')+'／瓶';
+  const attrs=[d.region,d.rice,d.material].filter(Boolean).join('・');
+  const details=document.createElement('div');details.className='muted';details.textContent=(attrs?attrs+'｜':'')+'酒商：'+(d.supplier||'未指定')+'｜'+(d.costLabel||'進價')+' '+(Number(d.cost)>0?'NT$ '+Number(d.cost).toLocaleString():'未填')+'／瓶';
   const input=document.createElement('input');input.type='number';input.min='0';input.max='999';input.step='1';input.placeholder='瓶數';input.value=wAmounts[d.id]||'';
   input.oninput=ev=>{const n=Number(ev.target.value);const qty=Number.isInteger(n)&&n>0&&n<=999?n:0;
    if(qty&&!wVendor){
@@ -1250,7 +1265,7 @@ function wineItems(){
    wAmounts[d.id]=qty;wineTotal()};
   item.append(title,details,input);list.append(item);
  }
- if(hits===0){const tip=document.createElement('p');tip.className='muted';tip.textContent=!wVendor&&!search?'請在搜尋欄輸入酒名，即可跨全部酒商搜尋。':'沒有符合條件的酒款，請更換關鍵字或分類。';list.append(tip)}
+ if(hits===0){const tip=document.createElement('p');tip.className='muted';tip.textContent=!wVendor&&!search&&!attrOn?'請在搜尋欄輸入酒名，即可跨全部酒商搜尋。':'沒有符合條件的酒款，請更換關鍵字或分類。';list.append(tip)}
  wineTotal();
 }
 function wineMessage(){let l=wineLines();if(!wVendor||!wWho.trim()||!wDate||!l.length){alert('請確認廠商、人員、日期及瓶數');return}let msg=`【${current}居酒屋｜${wVendor}酒類叫貨】\n送貨日期：${wDate}\n`+l.map(x=>`${x.d.name.replace(/\n/g,' ')} ${x.d.ml||''}ml × ${x.qty}瓶`).join('\n')+`\n備註：${wNote}\n叫貨人員：${wWho}`;$('wm').value=msg;return {id:Date.now().toString(),date:new Date().toISOString(),delivery:wDate,vendor:wVendor,lines:l,msg,total:l.reduce((a,x)=>a+(Number(x.d.cost)||0)*x.qty,0)}}
@@ -1276,4 +1291,4 @@ function drawWineHist(){
 }
 function winePrintSelect(h){$('order').innerHTML='<button class="alt" onclick="wineHist()">返回紀錄</button><h2>選擇本次要印的酒標</h2><p class="muted">預設每款一張，可取消勾選或修改張數；不影響叫貨紀錄。使用叫貨當時的酒款資料。</p><div id="wpl"></div><button id="wpgo">列印已選酒標</button>';h.lines.forEach(x=>{let e=document.createElement('div');e.className='item';e.innerHTML=`<label style="font-size:15px"><input style="width:auto" type="checkbox" checked> ${esc(x.d.name)}｜${esc(x.d.ml)}ml（叫貨 ${x.qty} 瓶）</label><label>列印張數</label><input type="number" min="1" max="100" value="1">`;$('wpl').append(e)});$('wpgo').onclick=()=>{let jobs=[];for(let [i,e] of [...$('wpl').children].entries()){if(!e.querySelector('input[type=checkbox]').checked)continue;let n=Number(e.querySelector('input[type=number]').value);if(!Number.isInteger(n)||n<1||n>100)return alert('張數須為1–100');jobs.push({d:h.lines[i].d,shop:current,t:'normal',f:10,n})}printWineLabels(jobs)}}
 home();
-</script><script type="text/toriq-deferred" src="wine-full-replace.js?v=6.27-20261204"></script><script type="text/toriq-deferred" src="wine-incremental.js?v=6.29-20261209"></script><script type="text/toriq-deferred" src="food-full-replace.js?v=6.35-20261209"></script><script type="text/toriq-deferred" src="cloud.js?v=6.49-20261209"></script></html>
+</script><script type="text/toriq-deferred" src="wine-full-replace.js?v=6.27-20261204"></script><script type="text/toriq-deferred" src="wine-incremental.js?v=6.29-20261209"></script><script type="text/toriq-deferred" src="food-full-replace.js?v=6.35-20261209"></script><script type="text/toriq-deferred" src="cloud.js?v=6.54-20261209"></script></html>

@@ -458,7 +458,8 @@
     }
     // 最新正式資料由 2026-12-04 Excel 全量取代，共 3,352 筆，其中 4 筆介紹文待補。
     // 舊電腦 2,197／2,406 筆不能阻止新版 3,352 筆主檔下發。
-    const authoritative=((remote.length===3352 && rd>=3348)||(remote.length===3683 && rd>=3679));
+    // 不再寫死筆數：雲端介紹文完整度達 99% 即視為正式主檔（Excel 匯入後筆數會變動）。
+    const authoritative=remote.length>=1000 && rd>=remote.length*0.99;
     const incomplete=(remote.length>=2000 && rd/remote.length<0.95);
     if(!remote.length || incomplete || (local.length && rd<ld && !authoritative)){
       lastErr=s+' 雲端 '+remote.length+' 筆／'+rd+' 筆介紹文，本機 '+local.length+' 筆／'+ld+' 筆介紹文；為防資料流失已拒絕套用不完整的雲端酒單。請先從完整 Excel 備份執行全量替換。';
@@ -757,6 +758,48 @@
       return {state:'ok',message:'兩店各新增331筆，雲端各3683筆；原有3352筆未變動'};
     }catch(e){lastErr=e.message;setBadge();return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message+'。請勿重複匯入，先確認兩店狀態'};}
     finally{wineFullReplaceRunning=false;wineWriteAuthorized=false}
+  };
+  /* 酒款 Excel 主檔匯入（V6.54）：一次上傳兩店，依酒款ID新增／更新，再逐店讀回核對並更新本機。 */
+  window.cloudImportWineMaster = async function (rows) {
+    if (!CLOUD_URL) return {state:'error',message:'尚未設定雲端'};
+    if (!key()) return {state:'error',message:'請先登入雲端同步'};
+    if (!Array.isArray(rows)||!rows.length) return {state:'error',message:'沒有可匯入的酒款'};
+    wineFullReplaceRunning=true;
+    setBadge('sync');
+    try {
+      const probe=await api({action:'wines',store:STORES[0]});
+      if(!(Number(probe.wineSchema)>=2))throw Error('雲端 Apps Script 尚未更新到 v3.5（需支援米種／地區欄位）。請先貼上新版 Code.gs 並「部署新版本」，再重新上傳');
+      const r=await api({action:'importWineMaster',store:STORES[0],rows},true);
+      const same=(a,b)=>String(a??'').trim()===String(b??'').trim();
+      const summary=[];
+      for (const shop of STORES) {
+        await serial('wines:'+shop,async()=>{
+          const check=await api({action:'wines',store:shop});
+          const items=Array.isArray(check.items)?check.items:null;
+          if(!items)throw Error(shop+' 雲端讀回失敗');
+          const byId=new Map(items.map(x=>[String(x.id),x]));
+          const bad=[];
+          for(const w of rows){
+            const want=w.stores&&w.stores[shop];
+            if(want===undefined)continue;
+            const got=byId.get(String(w.id));
+            if(!want){if(got)bad.push(w.id);continue}
+            if(!got||!['name','desc','region','rice','material'].every(k=>same(got[k],w[k])))bad.push(w.id);
+          }
+          if(bad.length)throw Error(shop+' 雲端核對不符 '+bad.length+' 筆（例：'+bad.slice(0,3).join('、')+'）');
+          const d=wineDb();d[shop]=items;saveWineDb();
+          put('cloud:wothers:'+shop,Array.isArray(check.others)?check.others:[]);
+          put('cloud:wine:warning:'+shop,null);
+          putRaw('cloud:wine:'+shop,wineHash(items));
+          summary.push(shop+' '+items.length+' 款');
+        });
+      }
+      lastErr='';lastOk=new Date();
+      return {state:'ok',message:'酒款已更新：新增 '+(r.added||0)+'、更新 '+(r.updated||0)+' 款。\n雲端核對完成（'+summary.join('、')+'），其他手機／電腦下次開啟會自動同步。'};
+    } catch(e) {
+      lastErr=e.message;
+      return {state:'error',message:e.message+'（本機酒單未變更；如雲端已部分寫入，重新上傳同一份 Excel 即可）'};
+    } finally { wineFullReplaceRunning=false;setBadge(); }
   };
   /* 明確覆蓋：僅由酒款全量替換按鈕呼叫。兩店寫入後逐店讀回驗證。 */
   window.cloudReplaceWinesExplicitly = async function (replacement) {
