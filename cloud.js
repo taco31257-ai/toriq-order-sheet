@@ -226,7 +226,7 @@
     }
     // 最新正式資料由 2026-12-04 Excel 全量取代，共 3,352 筆，其中 4 筆介紹文待補。
     // 舊電腦 2,197／2,406 筆不能阻止新版 3,352 筆主檔下發。
-    const authoritative=(remote.length===3352 && rd>=3348);
+    const authoritative=((remote.length===3352 && rd>=3348)||(remote.length===3683 && rd>=3679));
     const incomplete=(remote.length>=2000 && rd/remote.length<0.95);
     if(!remote.length || incomplete || (local.length && rd<ld && !authoritative)){
       lastErr=s+' 雲端 '+remote.length+' 筆／'+rd+' 筆介紹文，本機 '+local.length+' 筆／'+ld+' 筆介紹文；為防資料流失已拒絕套用不完整的雲端酒單。請先從完整 Excel 備份執行全量替換。';
@@ -238,10 +238,22 @@
     const db0=wineDb();db0[s]=remote;
     saveWineDb();put('cloud:wothers:'+s,Array.isArray(result.others)?result.others:[]);
     // 讓未匯入過新版的 Mac / Windows 也能更新本機共用目錄，避免酒類叫貨仍列出被刪除的舊酒款。
-    if(authoritative && typeof sharedDB!=='undefined' && (!Array.isArray(sharedDB.products)||sharedDB.products.length!==3352)){
-      const products=remote.map((w,i)=>({key:'import:'+String(w.id||i),name:w.name,ml:Number(w.ml),type:w.type||'清酒',suppliers:w.supplier?[String(w.supplier)]:[],stores:{'鳥久':true,'隼':true}}));
-      sharedDB={products,quotes:[]};
-      try{localStorage.setItem('toriqSharedWineLocalV1',JSON.stringify(sharedDB))}catch(e){console.warn('共用酒款本機更新失敗',e)}
+    if(authoritative && typeof sharedDB!=='undefined'){
+      // 只補入新共用品項，避免重建目錄時清空既有酒商報價。
+      if(!Array.isArray(sharedDB.products))sharedDB.products=[];
+      const known=new Set(sharedDB.products.map(p=>String(p.name).trim().toLowerCase()+'|'+Number(p.ml)));
+      let added=0;
+      for(const w of remote){
+        const identity=String(w.name).trim().toLowerCase()+'|'+Number(w.ml);
+        if(known.has(identity))continue;
+        sharedDB.products.push({key:'import:'+String(w.id),name:w.name,ml:Number(w.ml),type:w.type||'清酒',
+          suppliers:w.supplier?[String(w.supplier)]:[],stores:{'鳥久':true,'隼':true}});
+        known.add(identity);added++;
+      }
+      if(added){
+        try{localStorage.setItem('toriqSharedWineLocalV1',JSON.stringify(sharedDB))}
+        catch(e){console.warn('共用酒款本機更新失敗',e)}
+      }
     }
     putRaw('cloud:wine:'+s,wineHash(remote));
   }
@@ -451,6 +463,69 @@
     return {state:'protected',message:'酒款雲端已啟用防覆蓋保護。一般更新暫存本機；完整匯入請使用「酒款全量替換」並驗證介紹文。'};
   };
 
+  /* 增量匯入：下載雲端既有酒單作備份；新酒款依唯一 ID 合併，不修改任何既有酒款。 */
+  window.cloudWineIncrementSnapshot=async function(){
+    if(!key())throw Error('尚未登入雲端同步');
+    const wines={};
+    for(const shop of ['鳥久','隼']){
+      const result=await api({action:'wines',store:shop});
+      if(!Array.isArray(result.items))throw Error(shop+' 雲端資料讀取失敗');
+      wines[shop]=result.items;
+    }
+    return {format:'toriq-wine-cloud-backup-v1',created:new Date().toISOString(),wines};
+  };
+  window.cloudAppendWineItems=async function(additions){
+    if(!key())return {state:'error',message:'請先登入雲端同步'};
+    if(!Array.isArray(additions)||additions.length!==331)return {state:'error',message:'增量品項須為 331 筆'};
+    const ids=additions.map(x=>String(x.id));
+    if(new Set(ids).size!==331)return {state:'error',message:'新酒款 ID 重複'};
+    wineFullReplaceRunning=true;wineWriteAuthorized=true;
+    const done=[];
+    try{
+      for(const shop of ['鳥久','隼']){
+        await serial('wines:'+shop,async()=>{
+          const r=await api({action:'wines',store:shop});
+          if(!Array.isArray(r.items)||r.items.length!==3352)throw Error(shop+' 雲端現有 '+(r.items?.length??'未知')+' 筆，非預期 3352 筆；為避免覆蓋資料已停止');
+          const currentIds=new Set(r.items.map(x=>String(x.id)));
+          const existingNew=additions.filter(x=>currentIds.has(String(x.id)));
+          if(existingNew.length)throw Error(shop+' 有 '+existingNew.length+' 筆新酒款 ID 已存在，避免重複匯入');
+          const merged=r.items.concat(additions.map(x=>({...x})));
+          await api({action:'saveWines',store:shop,rows:merged},true);
+          const verified=await api({action:'wines',store:shop});
+          if(!Array.isArray(verified.items)||verified.items.length!==3683)throw Error(shop+' 回讀筆數不符，應為3683筆');
+          const byId=new Map(verified.items.map(x=>[String(x.id),x]));
+          for(const item of additions){
+            const found=byId.get(String(item.id));
+            if(!found||String(found.name)!==String(item.name)||Number(found.ml)!==Number(item.ml)||String(found.desc||'')!==String(item.desc||''))
+              throw Error(shop+' 新增品項驗證失敗：'+item.id);
+          }
+          const original=new Map(r.items.map(x=>[String(x.id),x]));
+          for(const old of r.items){
+            const current=byId.get(String(old.id));
+            if(!current||String(current.name)!==String(old.name)||Number(current.ml)!==Number(old.ml)||Number(current.cost)!==Number(old.cost)||String(current.desc||'')!==String(old.desc||''))
+              throw Error(shop+' 原有品項被修改：'+old.id);
+          }
+          const database=wineDb();database[shop]=verified.items;saveWineDb();
+          putRaw('cloud:wine:'+shop,wineHash(verified.items));
+        });
+        done.push(shop);
+      }
+      if(typeof sharedDB!=='undefined'){
+        const seen=new Set((sharedDB.products||[]).map(p=>String(p.name).trim().toLowerCase()+'|'+Number(p.ml)));
+        for(const x of additions){
+          const identity=String(x.name).trim().toLowerCase()+'|'+Number(x.ml);
+          if(seen.has(identity))continue;
+          sharedDB.products.push({key:'import:'+String(x.id),name:x.name,ml:Number(x.ml),type:x.type,
+            suppliers:x.supplier?[x.supplier]:[],stores:{'鳥久':true,'隼':true}});
+          seen.add(identity);
+        }
+        try{localStorage.setItem('toriqSharedWineLocalV1',JSON.stringify(sharedDB))}catch(e){console.warn(e)}
+      }
+      lastErr='';lastOk=new Date();setBadge();
+      return {state:'ok',message:'兩店各新增331筆，雲端各3683筆；原有3352筆未變動'};
+    }catch(e){lastErr=e.message;setBadge();return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message+'。請勿重複匯入，先確認兩店狀態'};}
+    finally{wineFullReplaceRunning=false;wineWriteAuthorized=false}
+  };
   /* 明確覆蓋：僅由酒款全量替換按鈕呼叫。兩店寫入後逐店讀回驗證。 */
   window.cloudReplaceWinesExplicitly = async function (replacement) {
     if (!CLOUD_URL) return {state:'error',message:'尚未設定雲端'};
