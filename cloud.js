@@ -304,6 +304,32 @@
     }
   };
 
+  // 唯讀原始雲端診斷：用來區分雲端舊版與 Safari 本機存取問題。
+  window.cloudFoodSourceDiagnostic=async function(shop){
+    const local=readFood(shop),items=local.items||[];
+    const local5=items.filter(x=>/水蓮\s*[（(]\s*5\s*兩\s*[）)]/.test(String(x.name||'')));
+    if(!STORES.includes(shop))return {state:'error',message:'請先選擇鳥久或隼'};
+    if(!key())return {state:'error',message:shop+' 本機 '+items.length+' 筆；尚未登入雲端，請按重新登入雲端。'};
+    try{
+      const r=await api({action:'master',store:shop});
+      const remote=Array.isArray(r.items)?r.items:[];
+      const remote5=remote.filter(x=>/水蓮\s*[（(]\s*5\s*兩\s*[）)]/.test(String(x.name||'')));
+      const localIDs=new Set(items.map(x=>String(x.id)));
+      const remoteIDs=new Set(remote.map(x=>String(x.id)));
+      const extra=remote.filter(x=>!localIDs.has(String(x.id)));
+      const missing=items.filter(x=>!remoteIDs.has(String(x.id)));
+      const expected=shop==='隼'?209:226;
+      const state=remote.length===expected&&(!('隼'===shop)||remote5.length>0)&&r.frequencySchema===1?'ok':'warning';
+      return {state,message:'【原始雲端唯讀診斷】'+
+        '\n店別：'+shop+'｜本機 '+items.length+' 筆｜雲端 '+remote.length+' 筆｜正式目標 '+expected+' 筆'+
+        '\n水蓮（5兩）：本機 '+local5.length+' 筆／雲端 '+remote5.length+' 筆'+
+        '\n雲端有、本機沒有：'+extra.length+' 筆'+(extra.length?'（'+extra.slice(0,5).map(x=>x.name).join('、')+'）':'')+
+        '\n本機有、雲端沒有：'+missing.length+' 筆'+
+        '\n雲端頻率欄位：'+(r.frequencySchema===1?'已支援':'未支援')+
+        '\n'+(state==='ok'?'雲端主檔數量符合目標；若畫面仍舊，問題在本機套用或頁面快取。':'雲端尚未通過正式主檔檢查；請勿以本機清單覆蓋雲端。')+
+        '\n此診斷沒有修改任何資料。'};
+    }catch(err){return {state:'error',message:'唯讀診斷失敗：'+err.message+'；本機 '+items.length+' 筆。'}}
+  };
   // 同步驗證以每一店最新從雲端讀到的品項為準，不能用訂單「已同步」狀態代替。
   const masterChecked={};
   window.cloudFoodReadyForOrder=function(shop) {
