@@ -95,7 +95,7 @@
           await api({ action: 'deleteOrder', store: s, kind, id }, true);
           S.delete(id); saveSynced(kind, s, S);
         }
-        if (kind === 'food') await pushMasterNow(s);
+        // 訂單紀錄同步絕不可順帶上傳本機品項主檔，否則舊手機會覆蓋新版酒樓共用目錄。
         lastOk = new Date(); lastErr = '';
       } catch (e) { lastErr = e.message; }
       setBadge();
@@ -103,6 +103,8 @@
   }
   // 只上傳這支手機已經和雲端對過的店；第一次對照在 pullMaster 進行
   async function pushMasterNow(s, first) {
+    // 只允許管理者明確按下手動匯入；一般叫貨及紀錄同步只同步訂單。
+    if(!first) return;
     const o = readFood(s), h = masterHash(o), last = getRaw('cloud:master:' + s);
     if (h === last || (!last && !first)) return;
     // 先確認遠端已升級為可以保存「6包／半斤」以及兩店商品備註的版本。
@@ -111,10 +113,9 @@
       String(i.note??'').trim() ||
       [i.week,i.holiday].some(v=>String(v??'').trim() && !/^[-+]?\d+(?:\.\d+)?$/.test(String(v).trim()))
     );
-    if(requiresV2){
-      const cap = await api({ action: 'master', store: s });
-      if(cap.stockTextSchema !== 2) throw new Error('雲端試算表程式仍是舊版，禁止上傳含單位安全庫存以免資料再次消失。請將 Apps Script 更新至 v3.2 後重新部署');
-    }
+    const cap = await api({ action: 'master', store: s });
+    if(cap.stockTextSchema!==2||cap.frequencySchema!==1) throw new Error('雲端尚未支援安全庫存及叫貨頻率（需 Apps Script v3.4），已停止上傳以保護舊資料');
+    if(!(o.items||[]).length)throw new Error('本機沒有品項，禁止上傳空主檔');
     const r = await api({ action: 'saveMaster', store: s, vendors: o.vendors || [], items: o.items || [] }, true);
     // 避免舊版 GAS 將「6包／半斤」誤轉成空值，或漏存兩店商品備註
     const localById = new Map((o.items || []).map(it => [String(it.id), it]));
@@ -244,8 +245,14 @@
       const items=remote.items||[];
       if(!Array.isArray(items)||!items.length)return {state:'error',message:'雲端無品項，已保留本機資料'};
       const local=readFood(shop),here=local.items||[];
+      const goal=shop==='隼'?209:226;
+      const target=items.filter(x=>/水蓮\s*[（(]\s*5\s*兩\s*[）)]/.test(String(x.name||'')));
+      const details='；雲端水蓮（5兩）：'+(target.length?'存在':'缺少');
+      if(items.length<goal)return {state:'warning',message:shop+'雲端目前'+items.length+'筆，最新版應為'+goal+'筆'+details+'。\n請先將最新489筆主檔正式匯入雲端；本機舊資料保持不變。'};
       if(items.length<here.length)return {state:'warning',
         message:'雲端 '+items.length+' 筆／本機 '+here.length+' 筆；雲端可能仍是舊主檔，已保留本機資料，請先完成正式主檔匯入。'};
+      if(!target.length && shop==='隼')return {state:'warning',
+        message:'隼的雲端缺少「水蓮（5兩）」，不能聲稱手機已同步；必須以最新主檔正式替換雲端。'};
       if(remote.frequencySchema!==1)return {state:'warning',
         message:'雲端尚未支援叫貨頻率；已保留本機資料，請先更新 Apps Script。'};
       const differing=masterHash(local)!==masterHash({...local,vendors:remote.vendors,items});
