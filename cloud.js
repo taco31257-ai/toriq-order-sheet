@@ -173,6 +173,11 @@
     if(!Array.isArray(m.items)||!Array.isArray(m.vendors))throw Error('雲端叫貨品項格式有誤');
     // 新版以雲端品項主檔為準；絕不把其他電腦舊清單合併回雲端。
     const old=readFood(s);
+    if(m.items.length===0 && (old.items||[]).length>0){
+      lastErr=s+' 雲端返回0筆叫貨商品；本機原有'+old.items.length+'筆，已阻止空資料覆蓋。請檢查雲端品項是否已完成匯入。';
+      setBadge();
+      throw Error(lastErr);
+    }
     if(masterHash(old)!==masterHash({...old,vendors:m.vendors,items:m.items})){
       try{put('food:local-before-cloud:'+s,{saved:new Date().toISOString(),data:old})}catch(e){}
     }
