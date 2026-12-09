@@ -194,6 +194,38 @@
     syncMemory(s);
   }
 
+  // 以「同一份」已驗證雲端快照更新本機，不重新 GET 造成版本競爭。
+  // 僅替換店別主檔、廠商；不動歷史叫貨紀錄及酒款資料。
+  function installVerifiedFoodSnapshot(shop,remote){
+    if(!Array.isArray(remote.items)||!Array.isArray(remote.vendors)||!remote.items.length)
+      throw Error('雲端資料不完整，停止更新');
+    const before=readFood(shop);
+    if(before.items?.length){
+      const backup={at:new Date().toISOString(),data:before};
+      put('food:snapshot-before-repair:'+shop,backup);
+    }
+    const next={...before,
+      items:remote.items.map(x=>({...x})),
+      vendors:remote.vendors.map(x=>({...x})),
+      history:Array.isArray(before.history)?before.history:[]};
+    put(KEYS.food+shop,next);
+    const saved=readFood(shop);
+    const byId=new Map((saved.items||[]).map(x=>[String(x.id),x]));
+    const fields=['name','vendor','unit','price','week','holiday','cat','frequency','note'];
+    const wrong=(remote.items||[]).filter(x=>{
+      const y=byId.get(String(x.id));
+      return !y||fields.some(k=>String(y[k]??'')!==String(x[k]??''));
+    });
+    if(saved.items.length!==remote.items.length||wrong.length){
+      put(KEYS.food+shop,before);
+      throw Error('寫入 Safari 本機後驗證失敗：應 '+remote.items.length+' 筆，實際 '+saved.items.length+' 筆，內容不同 '+wrong.length+' 筆；原資料已還原');
+    }
+    put('cloud:others:'+shop,Array.isArray(remote.others)?remote.others:[]);
+    put('cloud:vendors',remote.vendors);
+    putRaw('cloud:master:'+shop,masterHash(saved));
+    syncMemory(shop);
+    return saved;
+  }
   /* 管理員診斷：比對目前店別本機與雲端品項，預設僅讀取，不更動資料。 */
   window.cloudFoodCompare = async function(shop) {
     if(!STORES.includes(shop))return {state:'error',message:'請先選擇鳥久或隼'};
@@ -253,16 +285,16 @@
         return {state:'warning',message:'隼雲端主檔缺少水蓮（5兩），請管理員確認最新匯入。'};
       const changed=masterHash(local)!==masterHash({...local,vendors:remote.vendors,items});
       if(changed&&shop===current&&typeof amounts!=='undefined'&&Object.values(amounts).some(n=>Number(n)>0))
-        return {state:'warning',message:'雲端資料已更新，但目前有尚未儲存的叫貨數量。請先清空或完成草稿，再按「重新檢查雲端品項」。'};
-      if(changed){
-        await serial('food:'+shop,()=>pullMaster(shop));
-        refreshView(shop);
-      }
-      const now=readFood(shop),byId=new Map(now.items.map(x=>[String(x.id),x]));
-      if(now.items.length!==items.length||items.some(x=>{
+        return {state:'warning',message:'雲端資料已更新，但目前有尚未儲存的叫貨數量，請先保存草稿或清空數量再同步。'};
+      const now=changed?await serial('food:'+shop,()=>installVerifiedFoodSnapshot(shop,remote)):readFood(shop);
+      const byId=new Map(now.items.map(x=>[String(x.id),x]));
+      const wrong=items.filter(x=>{
         const y=byId.get(String(x.id));
-        return !y||['name','vendor','unit','price','week','holiday','cat','frequency'].some(k=>String(x[k]??'')!==String(y[k]??''));
-      }))throw Error('本機與雲端商品詳細資料仍不一致，請勿叫貨');
+        return !y||['name','vendor','unit','price','week','holiday','cat','frequency','note'].some(k=>String(x[k]??'')!==String(y[k]??''));
+      });
+      if(now.items.length!==items.length||wrong.length)
+        throw Error('本機與雲端仍不一致：本機 '+now.items.length+' 筆／雲端 '+items.length+' 筆，欄位不同 '+wrong.length+' 筆');
+      if(changed)refreshView(shop);
       masterChecked[shop]={state:'ok',time:Date.now(),hash:masterHash(now)};
       lastOk=new Date();lastErr='';setBadge();
       return {state:'ok',message:shop+'｜已確認雲端 '+items.length+' 筆，品名、單位、安全庫存與頻率均一致'+(changed?'；已更新本機清單':'')+'。'};
