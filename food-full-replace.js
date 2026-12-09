@@ -64,7 +64,7 @@
       needsStationReview:!!p.needsStationReview,sourceCategory:p.sourceCategory||''
      }))};
     }
-    const result=await window.cloudReplaceFoodExplicitly(results);
+    const result=await window.cloudReplaceFoodExplicitly(data);
     status.textContent=result.message;
     if(result.state==='ok'){
      if(typeof current!=='undefined'&&current){od=getOrder();vendor='';amounts={};drawOrder()}
