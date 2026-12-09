@@ -11,7 +11,7 @@
   if(!Array.isArray(d.products)||d.products.length!==489||!Array.isArray(d.vendors)||d.vendors.length!==31)throw Error('主檔必須有489筆商品、31家廠商');
   const ids=new Set();
   for(const p of d.products){if(!codeKey(p.id)||!p.vendor||!p.name)throw Error('商品代碼、廠商或名稱空白');if(ids.has(codeKey(p.id)))throw Error('重複品項代碼 '+p.id);ids.add(codeKey(p.id))}
-  for(const [name,count] of [['鳥久',225],['隼',209]]){
+  for(const [name,count] of [['鳥久',226],['隼',209]]){
    const list=d.stores?.[name];if(!Array.isArray(list)||list.length!==count)throw Error(name+' 應有 '+count+' 筆啟用品項');
    const used=new Set();
    for(const item of list){const id=codeKey(item.sourceId);if(!ids.has(id)||used.has(id))throw Error(name+' 無效或重複品項代碼 '+id);used.add(id)}
@@ -20,7 +20,7 @@
  }
  window.foodReplacePanel=function(){
   const el=document.createElement('section');el.className='importer';el.style.cssText='border:2px solid #53643c;margin-bottom:18px';
-  el.innerHTML='<h2>12/9 叫貨品項主檔｜全量替換（不合併舊品項）</h2><p class="muted">以新Excel的489筆代碼為準：鳥久225筆、隼209筆使用中，其他182筆留在共用主檔且兩店停用。只更換品項／供應商／價格／安全庫存，不刪除歷史叫貨紀錄。操作前必須備份雲端。</p><button type="button" class="alt" id="foodReplaceBackup">① 下載兩店雲端舊資料備份</button><p id="foodReplaceBackupMsg" class="muted">尚未備份</p><label>② 選擇 12/9 的全量替換 JSON</label><input id="foodReplaceFile" type="file" accept=".json,application/json"><p id="foodReplaceStatus" class="muted" role="status">尚未選擇檔案</p><button type="button" id="foodReplaceGo" disabled>③ 替換兩店舊品項（保留歷史紀錄）</button>';
+  el.innerHTML='<h2>12/9 叫貨品項主檔｜全量替換（不合併舊品項）</h2><p class="muted">以新Excel的489筆代碼為準：鳥久226筆、隼209筆使用中，其他181筆留在共用主檔且兩店停用。只更換品項／供應商／價格／安全庫存，不刪除歷史叫貨紀錄。操作前必須備份雲端。</p><button type="button" class="alt" id="foodReplaceBackup">① 下載兩店雲端舊資料備份</button><p id="foodReplaceBackupMsg" class="muted">尚未備份</p><label>② 選擇 12/9 的全量替換 JSON</label><input id="foodReplaceFile" type="file" accept=".json,application/json"><p id="foodReplaceStatus" class="muted" role="status">尚未選擇檔案</p><button type="button" id="foodReplaceGo" disabled>③ 替換兩店舊品項（保留歷史紀錄）</button>';
   const bk=el.querySelector('#foodReplaceBackup'),msg=el.querySelector('#foodReplaceBackupMsg');
   const input=el.querySelector('#foodReplaceFile'),status=el.querySelector('#foodReplaceStatus'),go=el.querySelector('#foodReplaceGo');
   let data=null,snapshot=null;
@@ -41,7 +41,7 @@
     data=validate(JSON.parse(await input.files[0].text()));
     const missing=data.products.filter(p=>p.price===null).length;
     const zero=data.products.filter(p=>p.price===0).length;
-    status.textContent='確認：共用主檔 489 筆、31 家廠商；鳥久 225 筆、隼 209 筆。空白進價 '+missing+' 筆、零元 '+zero+' 筆（以原檔為準）。不保留舊未列品項。';
+    status.textContent='確認：共用主檔 489 筆、31 家廠商；鳥久 226 筆、隼 209 筆。空白進價 '+missing+' 筆、零元 '+zero+' 筆（以原檔為準）。不保留舊未列品項。';
     go.disabled=false;
    }catch(e){status.textContent='檔案驗證失敗：'+e.message}
   };
