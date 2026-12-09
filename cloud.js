@@ -184,6 +184,47 @@
     syncMemory(s);
   }
 
+  /* 管理員診斷：比對目前店別本機與雲端品項，預設僅讀取，不更動資料。 */
+  window.cloudFoodCompare = async function(shop) {
+    if(!STORES.includes(shop))return {state:'error',message:'請先選擇鳥久或隼'};
+    if(!key())return {state:'error',message:'尚未登入雲端同步'};
+    try{
+      const remote=await api({action:'master',store:shop});
+      if(!Array.isArray(remote.items)||!Array.isArray(remote.vendors))
+        throw Error('雲端品項回傳格式不正確');
+      const local=readFood(shop);
+      const localItems=Array.isArray(local.items)?local.items:[];
+      const localById=new Map(localItems.map(x=>[String(x.id),x]));
+      const remoteById=new Map(remote.items.map(x=>[String(x.id),x]));
+      const localOnly=localItems.filter(x=>!remoteById.has(String(x.id)));
+      const cloudOnly=remote.items.filter(x=>!localById.has(String(x.id)));
+      const differing=remote.items.filter(x=>{
+        const l=localById.get(String(x.id));
+        return l&&['name','unit','price','week','holiday','cat','frequency'].some(k=>String(l[k]??'')!==String(x[k]??''));
+      });
+      const desc=x=>x.slice(0,3).map(y=>y.name).join('、')+(x.length>3?' 等':'');
+      const message=shop+'｜本機 '+localItems.length+' 筆；雲端 '+remote.items.length+' 筆。'+
+        '\n本機獨有 '+localOnly.length+' 筆'+(localOnly.length?'（'+desc(localOnly)+'）':'')+
+        '；雲端獨有 '+cloudOnly.length+' 筆'+(cloudOnly.length?'（'+desc(cloudOnly)+'）':'')+
+        '；同代碼內容不同 '+differing.length+' 筆。'+
+        '\n雲端頻率欄位：'+(remote.frequencySchema===1?'支援':'尚未確認支援')+
+        '。此操作只比對，沒有覆蓋任何品項。';
+      return {state:'ok',message,shop,localCount:localItems.length,cloudCount:remote.items.length,
+        localOnly:localOnly.length,cloudOnly:cloudOnly.length,differing:differing.length,
+        frequencySchema:remote.frequencySchema===1};
+    }catch(e){return {state:'error',message:'雲端比對失敗：'+e.message}}
+  };
+  window.cloudFoodApplyCloud = async function(shop) {
+    const check=await window.cloudFoodCompare(shop);
+    if(check.state!=='ok')return check;
+    if(!check.cloudCount)return {state:'error',message:'雲端沒有品項，不允許覆蓋本機資料'};
+    if(!check.frequencySchema)return {state:'error',message:'雲端尚未支援叫貨頻率，為避免資料流失，請先部署 Apps Script v3.4'};
+    try{
+      await serial('food:'+shop,()=>pullMaster(shop));
+      refreshView(shop);
+      return {state:'ok',message:shop+'已重新讀取雲端 '+check.cloudCount+' 筆，歷史叫貨紀錄保留。'};
+    }catch(e){return {state:'error',message:'雲端下載失敗：'+e.message}}
+  };
   /* ---------- 下載：共用酒款 ---------- */
   /* 酒款雲端為共用基準。不可因本機雜湊不同而回傳舊資料；也不可在第一次拉取時合併舊庫。 */
   async function pullWines(s) {
