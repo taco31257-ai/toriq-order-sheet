@@ -239,33 +239,52 @@
   // 雲端筆數較少時禁止自動降版；只在無未儲存叫貨數量時更新。
   window.cloudFoodCheckOnOpen=async function(shop) {
     if(!STORES.includes(shop))return {state:'error',message:'未選擇有效店別'};
-    if(!key())return {state:'error',message:'尚未登入雲端同步，畫面顯示本機快取'};
+    masterChecked[shop]=null;
+    if(!key())return {state:'error',message:'尚未登入雲端同步。請點「重新登入雲端」。'};
     try{
       const remote=await api({action:'master',store:shop});
-      const items=remote.items||[];
-      if(!Array.isArray(items)||!items.length)return {state:'error',message:'雲端無品項，已保留本機資料'};
-      const local=readFood(shop),here=local.items||[];
-      const goal=shop==='隼'?209:226;
-      const target=items.filter(x=>/水蓮\s*[（(]\s*5\s*兩\s*[）)]/.test(String(x.name||'')));
-      const details='；雲端水蓮（5兩）：'+(target.length?'存在':'缺少');
-      if(items.length<goal)return {state:'warning',message:shop+'雲端目前'+items.length+'筆，最新版應為'+goal+'筆'+details+'。\n請先將最新489筆主檔正式匯入雲端；本機舊資料保持不變。'};
-      if(items.length<here.length)return {state:'warning',
-        message:'雲端 '+items.length+' 筆／本機 '+here.length+' 筆；雲端可能仍是舊主檔，已保留本機資料，請先完成正式主檔匯入。'};
-      if(!target.length && shop==='隼')return {state:'warning',
-        message:'隼的雲端缺少「水蓮（5兩）」，不能聲稱手機已同步；必須以最新主檔正式替換雲端。'};
-      if(remote.frequencySchema!==1)return {state:'warning',
-        message:'雲端尚未支援叫貨頻率；已保留本機資料，請先更新 Apps Script。'};
-      const differing=masterHash(local)!==masterHash({...local,vendors:remote.vendors,items});
-      if(differing&&shop===current&&typeof amounts!=='undefined'&&Object.values(amounts).some(n=>Number(n)>0))
-        return {state:'warning',message:'雲端 '+items.length+' 筆與本機資料不同，但目前已有未儲存叫貨數量，暫不更新。'};
-      if(differing){
+      const items=remote.items;
+      if(!Array.isArray(items)||!items.length||!Array.isArray(remote.vendors))
+        throw Error('雲端未傳回有效的品項／廠商主檔');
+      const local=readFood(shop),here=local.items||[],expected=shop==='隼'?209:226;
+      if(remote.frequencySchema!==1)return {state:'warning',message:'雲端尚未支援叫貨頻率。請管理員更新 Apps Script 至 v3.4。'};
+      if(items.length!==expected)return {state:'warning',message:shop+' 雲端為 '+items.length+' 筆；目前驗收主檔應有 '+expected+' 筆，請管理員檢查完整匯入，舊品項不可叫貨。'};
+      if(shop==='隼'&&!items.some(x=>/水蓮\s*[（(]\s*5\s*兩\s*[）)]/.test(String(x.name||''))))
+        return {state:'warning',message:'隼雲端主檔缺少水蓮（5兩），請管理員確認最新匯入。'};
+      const changed=masterHash(local)!==masterHash({...local,vendors:remote.vendors,items});
+      if(changed&&shop===current&&typeof amounts!=='undefined'&&Object.values(amounts).some(n=>Number(n)>0))
+        return {state:'warning',message:'雲端資料已更新，但目前有尚未儲存的叫貨數量。請先清空或完成草稿，再按「重新檢查雲端品項」。'};
+      if(changed){
         await serial('food:'+shop,()=>pullMaster(shop));
         refreshView(shop);
       }
+      const now=readFood(shop),byId=new Map(now.items.map(x=>[String(x.id),x]));
+      if(now.items.length!==items.length||items.some(x=>{
+        const y=byId.get(String(x.id));
+        return !y||['name','vendor','unit','price','week','holiday','cat','frequency'].some(k=>String(x[k]??'')!==String(y[k]??''));
+      }))throw Error('本機與雲端商品詳細資料仍不一致，請勿叫貨');
+      masterChecked[shop]={state:'ok',time:Date.now(),hash:masterHash(now)};
       lastOk=new Date();lastErr='';setBadge();
-      return {state:'ok',message:shop+'｜雲端 '+items.length+' 筆、本機 '+(readFood(shop).items||[]).length+
-        ' 筆'+(differing?'，已更新本機清單':'，資料一致')+'。'};
-    }catch(e){return {state:'error',message:'品項同步失敗：'+e.message}}
+      return {state:'ok',message:shop+'｜已確認雲端 '+items.length+' 筆，品名、單位、安全庫存與頻率均一致'+(changed?'；已更新本機清單':'')+'。'};
+    }catch(err){
+      lastErr=err.message;setBadge();
+      return {state:'error',message:'品項同步失敗：'+err.message+'。本機舊資料暫存，但不能建立叫貨單。'};
+    }
+  };
+
+  // 同步驗證以每一店最新從雲端讀到的品項為準，不能用訂單「已同步」狀態代替。
+  const masterChecked={};
+  window.cloudFoodReadyForOrder=function(shop) {
+    const state=masterChecked[shop];
+    if(!state||state.state!=='ok')return false;
+    if(Date.now()-state.time>10*60*1000)return false;
+    return state.hash===masterHash(readFood(shop));
+  };
+  window.cloudFoodLoginAgain=function(){
+    askKey(true);
+    const shop=typeof current==='string'?current:'';
+    if(shop&&key())return window.cloudFoodCheckOnOpen(shop);
+    return Promise.resolve({state:'error',message:'請先輸入有效的雲端同步密碼。'});
   };
   /* ---------- 下載：共用酒款 ---------- */
   /* 酒款雲端為共用基準。不可因本機雜湊不同而回傳舊資料；也不可在第一次拉取時合併舊庫。 */
