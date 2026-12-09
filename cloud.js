@@ -19,7 +19,19 @@
 
   /* ---------- 小工具 ---------- */
   const get = k => { try { return JSON.parse(rawGet.call(LS, k)); } catch (e) { return null; } };
-  const put = (k, v) => { try { applying = true; rawSet.call(LS, k, JSON.stringify(v)); } catch (e) { } finally { applying = false; } };
+  const put = (k, v) => {
+    try {
+      applying = true;
+      rawSet.call(LS, k, JSON.stringify(v));
+    } catch (e) {
+      // Never silently claim success when Safari refuses a catalog write.
+      if(/^ordersV2:/.test(String(k))) {
+        const detail=e?.name==='QuotaExceededError'?'Safari 網站儲存空間不足（QuotaExceededError）':(e?.name||'StorageError')+'：'+(e?.message||'未知錯誤');
+        throw new Error('本機叫貨主檔無法儲存：'+detail);
+      }
+      console.warn('本機儲存未成功',String(k),e?.name||e);
+    } finally { applying = false; }
+  };
   const getRaw = k => rawGet.call(LS, k);
   const putRaw = (k, v) => { try { applying = true; rawSet.call(LS, k, v); } catch (e) { } finally { applying = false; } };
   const key = () => getRaw('cloud:key') || '';
@@ -208,7 +220,11 @@
       items:remote.items.map(x=>({...x})),
       vendors:remote.vendors.map(x=>({...x})),
       history:Array.isArray(before.history)?before.history:[]};
-    put(KEYS.food+shop,next);
+    try {
+      put(KEYS.food+shop,next);
+    } catch(e) {
+      throw Error('寫入失敗，沒有清除原始資料：'+e.message+'。若是儲存空間不足，請先由管理員備份後清理舊版快取。');
+    }
     const saved=readFood(shop);
     const byId=new Map((saved.items||[]).map(x=>[String(x.id),x]));
     const fields=['name','vendor','unit','price','week','holiday','cat','frequency','note'];
@@ -217,7 +233,9 @@
       return !y||fields.some(k=>String(y[k]??'')!==String(x[k]??''));
     });
     if(saved.items.length!==remote.items.length||wrong.length){
-      put(KEYS.food+shop,before);
+      try{put(KEYS.food+shop,before)}catch(restoreError){
+        throw Error('本機驗證失敗，且還原失敗：'+restoreError.message+'。請保留現場資料，不要清除網站資料。');
+      }
       throw Error('寫入 Safari 本機後驗證失敗：應 '+remote.items.length+' 筆，實際 '+saved.items.length+' 筆，內容不同 '+wrong.length+' 筆；原資料已還原');
     }
     put('cloud:others:'+shop,Array.isArray(remote.others)?remote.others:[]);
