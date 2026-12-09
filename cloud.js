@@ -98,7 +98,7 @@
   }
   async function archiveFoodSnapshot(shop,data){
     const database=await backupStore();
-    const k='food:local-before-cloud:'+shop+':'+uuid();
+    const k='food:verified-rollback:'+shop;
     const value=JSON.stringify({saved:new Date().toISOString(),data});
     try{
       await archiveWrite(database,k,value);
@@ -302,6 +302,8 @@
     if(!Array.isArray(remote.items)||!Array.isArray(remote.vendors)||!remote.items.length)
       throw Error('雲端資料不完整，停止更新');
     const before=readFood(shop);
+    await archiveOldAutomaticBackups();
+    await archiveFoodSnapshot(shop,before);
     // Avoid duplicating full catalogs in Safari localStorage before replacing them.
     const next={...before,
       items:remote.items.map(x=>({...x})),
