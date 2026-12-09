@@ -564,15 +564,17 @@
     if(!key())return {state:'error',message:'尚未登入雲端'};
     try{
       const cap=await api({action:'master',store:'鳥久'});
-      if(cap.stockTextSchema!==2)return {state:'error',message:'雲端仍是舊版本；請先更新 Google Apps Script 至 v3.3 並部署新版本。'};
+      if(cap.stockTextSchema!==2||cap.frequencySchema!==1)return {state:'error',message:'雲端仍是舊版本；請先更新 Google Apps Script 至 v3.4 並部署新版本，否則叫貨頻率1、2、3、9會遺失。'};
       const response=await api({action:'replaceFoodCatalog',store:'鳥久',
         vendors:payload.vendors,products:payload.products,stores:payload.stores},true);
-      if(response.productCount!==489||response.vendorCount!==31||
+      if(response.frequencySchema!==1||response.productCount!==489||response.vendorCount!==31||
          response.storeCounts?.['鳥久']!==225||response.storeCounts?.['隼']!==209)
         throw Error('雲端完整替換結果不符（需要489筆、31家、鳥久225、隼209）');
       for(const shop of ['鳥久','隼']){
         const r=await api({action:'master',store:shop});
         const ids=new Set((r.items||[]).map(x=>String(x.id)));
+        const expectedFrequency=new Map(payload.stores[shop].map(x=>['master-i:'+String(x.sourceId),String(x.frequency??'')]));
+        if((r.items||[]).some(x=>String(x.frequency??'')!==expectedFrequency.get(String(x.id))))throw Error(shop+' 雲端叫貨頻率讀回不一致');
         if(r.items?.length!== (shop==='鳥久'?225:209)||ids.size!==r.items.length||
            (r.items||[]).some(x=>!/^master-i:/.test(String(x.id))))
           throw Error(shop+' 雲端回讀仍含舊代碼或筆數不符');
@@ -585,7 +587,7 @@
       if(typeof current!=='undefined'&&current)refreshView(current);
       lastOk=new Date();lastErr='';setBadge();
       return {state:'ok',message:'雲端共用主檔已替換為489筆；鳥久225筆、隼209筆，舊品項已移除，歷史叫貨紀錄保留。'};
-    }catch(e){lastErr=e.message;setBadge();return {state:'error',message:'雲端匯入未通過驗證：'+e.message+'。不要重複匯入，請先檢查 Google Apps Script 部署是否為 v3.3。'};}
+    }catch(e){lastErr=e.message;setBadge();return {state:'error',message:'雲端匯入未通過驗證：'+e.message+'。不要重複匯入，請先檢查 Google Apps Script 部署是否為 v3.4。'};}
   };
   /* 匯入 Excel 後立即同步店別主檔，避免尚未建立 cloud:master 標記時跳過資料 */
   window.cloudSyncImportedFood = async function (shops) {
