@@ -560,43 +560,32 @@
     }
     return {format:'toriq-cloud-food-before-replace-v1',savedAt:new Date().toISOString(),stores};
   };
-  window.cloudReplaceFoodExplicitly=async function(nextStores){
+  window.cloudReplaceFoodExplicitly=async function(payload){
     if(!key())return {state:'error',message:'尚未登入雲端'};
-    const done=[];
     try{
-      for(const s of STORES){
-        const source=nextStores[s];
-        if(!source||!Array.isArray(source.items)||!Array.isArray(source.vendors))throw Error(s+' 匯入資料格式不符');
-        const before=await api({action:'master',store:s});
-        if(before.stockTextSchema!==2)throw Error(s+' 的 Google Apps Script 尚未支援文字安全庫存（需要 v3.2）；停止以防資料遺失');
-        await serial('food:'+s,async()=>{
-          await api({action:'saveMaster',store:s,items:source.items,vendors:source.vendors},true);
-          const after=await api({action:'master',store:s});
-          const a=after.items||[];
-          const wanted=new Map(source.items.map(x=>[String(x.id),x]));
-          const actual=new Map(a.map(x=>[String(x.id),x]));
-          if(a.length!==source.items.length||actual.size!==wanted.size)
-            throw Error(s+' 雲端實際 '+a.length+' 筆，應 '+source.items.length+' 筆；伺服器可能仍保留舊資料，請勿再次重複覆蓋');
-          for(const [id,item] of wanted){
-            const found=actual.get(id);
-            if(!found||String(found.name)!==String(item.name)||String(found.cat)!==String(item.cat)||
-              Number(found.price)!==Number(item.price)||
-              String(found.week??'')!==String(item.week??'')||
-              String(found.holiday??'')!==String(item.holiday??'')||
-              String(found.note??'')!==String(item.note??''))
-              throw Error(s+' 品項驗證失敗：'+id);
-          }
-          const keep=readFood(s);
-          const merged={...keep,items:a,vendors:after.vendors||source.vendors,history:keep.history||[]};
-          put(KEYS.food+s,merged);
-          putRaw('cloud:master:'+s,masterHash(merged));
-        });
-        done.push(s);
+      const cap=await api({action:'master',store:'鳥久'});
+      if(cap.stockTextSchema!==2)return {state:'error',message:'雲端仍是舊版本；請先更新 Google Apps Script 至 v3.3 並部署新版本。'};
+      const response=await api({action:'replaceFoodCatalog',store:'鳥久',
+        vendors:payload.vendors,products:payload.products,stores:payload.stores},true);
+      if(response.productCount!==489||response.vendorCount!==31||
+         response.storeCounts?.['鳥久']!==225||response.storeCounts?.['隼']!==209)
+        throw Error('雲端完整替換結果不符（需要489筆、31家、鳥久225、隼209）');
+      for(const shop of ['鳥久','隼']){
+        const r=await api({action:'master',store:shop});
+        const ids=new Set((r.items||[]).map(x=>String(x.id)));
+        if(r.items?.length!== (shop==='鳥久'?225:209)||ids.size!==r.items.length||
+           (r.items||[]).some(x=>!/^master-i:/.test(String(x.id))))
+          throw Error(shop+' 雲端回讀仍含舊代碼或筆數不符');
+        const keep=readFood(shop);
+        const merged={...keep,items:r.items,vendors:r.vendors,history:keep.history||[]};
+        put(KEYS.food+shop,merged);
+        putRaw('cloud:master:'+shop,masterHash(merged));
+        put('cloud:others:'+shop,r.others||[]);
       }
       if(typeof current!=='undefined'&&current)refreshView(current);
       lastOk=new Date();lastErr='';setBadge();
-      return {state:'ok',message:'鳥久 '+nextStores['鳥久'].items.length+' 筆、隼 '+nextStores['隼'].items.length+' 筆，雲端讀回代碼與安全庫存均已驗證，叫貨歷史保留'};
-    }catch(e){lastErr=e.message;setBadge();return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message+'。請保留備份並停止操作，先確認兩店雲端狀態'};}
+      return {state:'ok',message:'雲端共用主檔已替換為489筆；鳥久225筆、隼209筆，舊品項已移除，歷史叫貨紀錄保留。'};
+    }catch(e){lastErr=e.message;setBadge();return {state:'error',message:'雲端匯入未通過驗證：'+e.message+'。不要重複匯入，請先檢查 Google Apps Script 部署是否為 v3.3。'};}
   };
   /* 匯入 Excel 後立即同步店別主檔，避免尚未建立 cloud:master 標記時跳過資料 */
   window.cloudSyncImportedFood = async function (shops) {
