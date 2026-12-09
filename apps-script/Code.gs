@@ -196,7 +196,7 @@ function getMaster_(store) {
   const vendors = vrows.map(r => ({ id: str_(r[0]), name: str_(r[1]).trim(), days: str_(r[2]), note: str_(r[3]) }));
   const items = [], others = [];
   irows.forEach(r => (String(r[c]).trim() ? items : others).push(itemView_(r, store)));
-  return { ok: true, vendors, items, others, stockTextSchema: 2 };
+  return { ok: true, vendors, items, others, stockTextSchema: 2, frequencySchema: 1 };
 }
 
 function saveMaster_(store, vendors, items) {
@@ -285,7 +285,7 @@ function replaceFoodCatalog_(vendors, products, stores) {
       const actual=got.get(str_(expected[0]));
       if(!actual||actual.some((x,j)=>str_(x)!==str_(expected[j])))throw new Error('回讀失敗：'+expected[0]);
     }
-    return {ok:true,stockTextSchema:2,productCount:i.length,vendorCount:v.length,
+    return {ok:true,stockTextSchema:2,frequencySchema:1,productCount:i.length,vendorCount:v.length,
       storeCounts:{'鳥久':i.filter(r=>str_(r[ITEM_STORE_COL['鳥久']]).trim()).length,
                    '隼':i.filter(r=>str_(r[ITEM_STORE_COL['隼']]).trim()).length}};
   } catch(e) {
