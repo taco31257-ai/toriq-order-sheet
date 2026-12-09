@@ -169,43 +169,19 @@
 
   /* ---------- 下載：共用品項 ---------- */
   async function pullMaster(s) {
-    const m = await api({ action: 'master', store: s });
-    put('cloud:vendors', m.vendors);
-    const o = readFood(s), last = getRaw('cloud:master:' + s);
-    if (last && masterHash(o) !== last) { await pushMasterNow(s); return; } // 這支手機有尚未上傳的修改
-    const vname = id => (m.vendors.find(v => v.id === id) || {}).name || '';
-    const items = m.items.slice(), others = m.others.slice(), vendorIds = new Set();
-    // 雲端舊版可能捨棄文字型安全庫存。先保留本機仍有效的平假日及備註。
-    const localVendor = id => ((o.vendors || []).find(v => v.id === id) || {}).name || '';
-    const byName = new Map((o.items || []).map(it => [norm(localVendor(it.vendor))+'|'+norm(it.name), it]));
-    let protectedFields=0;
-    items.forEach(it=>{
-      const old=(o.items||[]).find(d=>String(d.id)===String(it.id))||byName.get(norm(vname(it.vendor))+'|'+norm(it.name));
-      if(!old)return;
-      for(const field of ['week','holiday','note']){
-        if(!String(it[field]??'').trim()&&String(old[field]??'').trim()){it[field]=old[field];protectedFields++}
-      }
-    });
-    let added = false;
-    if (!last && (o.items || []).length) {
-      // 這支手機第一次同步：保留手機上雲端沒有的品項
-      const lvname = id => ((o.vendors || []).find(v => v.id === id) || {}).name || '';
-      for (const it of o.items) {
-        const k = norm(lvname(it.vendor)) + '|' + norm(it.name);
-        if (m.items.some(c => norm(vname(c.vendor)) + '|' + norm(c.name) === k)) continue;
-        const oi = others.findIndex(c => norm(vname(c.vendor)) + '|' + norm(c.name) === k);
-        if (oi >= 0) { const c = others.splice(oi, 1)[0]; items.push(Object.assign({}, c, { cat: it.cat || '備品', week: it.week, holiday: it.holiday })); added = true; continue; }
-        let cv = m.vendors.find(v => norm(v.name) === norm(lvname(it.vendor)));
-        if (!cv) { cv = (o.vendors || []).find(v => v.id === it.vendor); if (cv) m.vendors.push(cv); }
-        items.push(Object.assign({}, it, { vendor: cv ? cv.id : it.vendor })); added = true;
-      }
+    const m=await api({action:'master',store:s});
+    if(!Array.isArray(m.items)||!Array.isArray(m.vendors))throw Error('雲端叫貨品項格式有誤');
+    // 新版以雲端品項主檔為準；絕不把其他電腦舊清單合併回雲端。
+    const old=readFood(s);
+    if(masterHash(old)!==masterHash({...old,vendors:m.vendors,items:m.items})){
+      try{put('food:local-before-cloud:'+s,{saved:new Date().toISOString(),data:old})}catch(e){}
     }
-    items.forEach(i => vendorIds.add(i.vendor));
-    const catalogVendors = new Set(m.items.concat(m.others).map(i => i.vendor));
-    o.vendors = m.vendors.filter(v => vendorIds.has(v.id) || !catalogVendors.has(v.id));
-    o.items = items;
-    put(KEYS.food + s, o); put('cloud:others:' + s, others); syncMemory(s);
-    if (added || protectedFields) await pushMasterNow(s, true); else putRaw('cloud:master:' + s, masterHash(o));
+    const next={...old,vendors:m.vendors.map(x=>({...x})),items:m.items.map(x=>({...x})),history:Array.isArray(old.history)?old.history:[]};
+    put(KEYS.food+s,next);
+    put('cloud:others:'+s,Array.isArray(m.others)?m.others:[]);
+    put('cloud:vendors',m.vendors);
+    putRaw('cloud:master:'+s,masterHash(next));
+    syncMemory(s);
   }
 
   /* ---------- 下載：共用酒款 ---------- */
@@ -572,6 +548,55 @@
     }
     if(typeof current!=='undefined'&&current)refreshView(current);
     return {state:'checked',message:result.join('\n')+'\n目前酒款只允許手動完整匯入寫回雲端。'};
+  };
+  /* 管理者主動操作：兩店叫貨主檔覆蓋，保留所有既有叫貨紀錄。 */
+  window.cloudFoodMasterSnapshot=async function(){
+    if(!key())throw Error('請先完成雲端同步登入');
+    const stores={};
+    for(const s of STORES){
+      const r=await api({action:'master',store:s});
+      if(!Array.isArray(r.items)||!Array.isArray(r.vendors))throw Error(s+' 雲端主檔讀取失敗');
+      stores[s]={items:r.items,vendors:r.vendors,others:r.others||[],stockTextSchema:r.stockTextSchema};
+    }
+    return {format:'toriq-cloud-food-before-replace-v1',savedAt:new Date().toISOString(),stores};
+  };
+  window.cloudReplaceFoodExplicitly=async function(nextStores){
+    if(!key())return {state:'error',message:'尚未登入雲端'};
+    const done=[];
+    try{
+      for(const s of STORES){
+        const source=nextStores[s];
+        if(!source||!Array.isArray(source.items)||!Array.isArray(source.vendors))throw Error(s+' 匯入資料格式不符');
+        const before=await api({action:'master',store:s});
+        if(before.stockTextSchema!==2)throw Error(s+' 的 Google Apps Script 尚未支援文字安全庫存（需要 v3.2）；停止以防資料遺失');
+        await serial('food:'+s,async()=>{
+          await api({action:'saveMaster',store:s,items:source.items,vendors:source.vendors},true);
+          const after=await api({action:'master',store:s});
+          const a=after.items||[];
+          const wanted=new Map(source.items.map(x=>[String(x.id),x]));
+          const actual=new Map(a.map(x=>[String(x.id),x]));
+          if(a.length!==source.items.length||actual.size!==wanted.size)
+            throw Error(s+' 雲端實際 '+a.length+' 筆，應 '+source.items.length+' 筆；伺服器可能仍保留舊資料，請勿再次重複覆蓋');
+          for(const [id,item] of wanted){
+            const found=actual.get(id);
+            if(!found||String(found.name)!==String(item.name)||String(found.cat)!==String(item.cat)||
+              Number(found.price)!==Number(item.price)||
+              String(found.week??'')!==String(item.week??'')||
+              String(found.holiday??'')!==String(item.holiday??'')||
+              String(found.note??'')!==String(item.note??''))
+              throw Error(s+' 品項驗證失敗：'+id);
+          }
+          const keep=readFood(s);
+          const merged={...keep,items:a,vendors:after.vendors||source.vendors,history:keep.history||[]};
+          put(KEYS.food+s,merged);
+          putRaw('cloud:master:'+s,masterHash(merged));
+        });
+        done.push(s);
+      }
+      if(typeof current!=='undefined'&&current)refreshView(current);
+      lastOk=new Date();lastErr='';setBadge();
+      return {state:'ok',message:'鳥久 '+nextStores['鳥久'].items.length+' 筆、隼 '+nextStores['隼'].items.length+' 筆，雲端讀回代碼與安全庫存均已驗證，叫貨歷史保留'};
+    }catch(e){lastErr=e.message;setBadge();return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message+'。請保留備份並停止操作，先確認兩店雲端狀態'};}
   };
   /* 匯入 Excel 後立即同步店別主檔，避免尚未建立 cloud:master 標記時跳過資料 */
   window.cloudSyncImportedFood = async function (shops) {
