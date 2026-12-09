@@ -1,5 +1,5 @@
 /**
- * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.3：保留單位文字的安全庫存及兩店各自商品備註）
+ * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.4：保留單位文字的安全庫存及兩店各自商品備註）
  *
  * 第一次使用／更新程式：
  *   1. 把下面 SYNC_KEY 改成你的同步密碼（與舊版相同即可，手機不用重新輸入）
@@ -14,13 +14,14 @@ const TZ = 'Asia/Taipei';
 const SH = { vendors: '廠商', items: '品項', wines: '酒款', log: '叫貨紀錄', stats: '月統計', help: '使用說明' };
 const HEAD = {
   vendors: ['廠商ID', '廠商', '送貨星期', '注意事項'],
-  items: ['品項ID', '廠商ID', '廠商', '品名', '單價', '單位', '隼使用台', '隼平日', '隼假日', '鳥久使用台', '鳥久平日', '鳥久假日', '隼商品備註', '鳥久商品備註'],
+  items: ['品項ID', '廠商ID', '廠商', '品名', '單價', '單位', '隼使用台', '隼平日', '隼假日', '鳥久使用台', '鳥久平日', '鳥久假日', '隼商品備註', '鳥久商品備註', '隼叫貨頻率', '鳥久叫貨頻率'],
   wines: ['酒款ID', '酒名', '酒種', '容量ml', '售價', '杯價', '進價', '代理商', '料號', '介紹', '隼使用', '鳥久使用'],
   log: ['單號', '類型', '門市', '叫貨時間', '送貨日期', '廠商', '叫貨人', '品項', '數量', '單位', '單價', '小計', '原始資料']
 };
 const ITEM_STORE_COL = { '隼': 6, '鳥久': 9 };   // 使用台、平日、假日（0 起算）
 const WINE_STORE_COL = { '隼': 10, '鳥久': 11 };
 const ITEM_NOTE_COL = { '隼': 12, '鳥久': 13 };
+const ITEM_FREQUENCY_COL = { '隼': 14, '鳥久': 15 };
 
 /* ================= 初始化 ================= */
 function setup() {
@@ -186,7 +187,7 @@ function loadCatalog_() {
 function itemView_(r, store) {
   const c = ITEM_STORE_COL[store];
   return { id: str_(r[0]), vendor: str_(r[1]), name: str_(r[3]).trim(), cat: str_(r[c]).trim(), price: Number(num_(r[4]) || 0),
-    unit: str_(r[5]), week: str_(r[c + 1]), holiday: str_(r[c + 2]), note: str_(r[ITEM_NOTE_COL[store]]) };
+    unit: str_(r[5]), week: str_(r[c + 1]), holiday: str_(r[c + 2]), note: str_(r[ITEM_NOTE_COL[store]]), frequency: str_(r[ITEM_FREQUENCY_COL[store]]) };
 }
 
 function getMaster_(store) {
@@ -223,9 +224,10 @@ function saveMaster_(store, vendors, items) {
     row[1] = str_(i.vendor); row[2] = vr ? vr[1] : row[2]; row[3] = str_(i.name).trim(); row[4] = num_(i.price); row[5] = str_(i.unit);
     row[c] = str_(i.cat).trim() || '備品'; row[c + 1] = str_(i.week); row[c + 2] = str_(i.holiday);
     row[ITEM_NOTE_COL[store]] = str_(i.note);
+    row[ITEM_FREQUENCY_COL[store]] = str_(i.frequency);
   });
   // 本店不再使用：清空本店欄位，共用資料保留
-  irows.forEach(r => { if (!keep.has(String(r[0])) && String(r[c]).trim()) { r[c] = ''; r[c + 1] = ''; r[c + 2] = ''; r[ITEM_NOTE_COL[store]] = ''; } });
+  irows.forEach(r => { if (!keep.has(String(r[0])) && String(r[c]).trim()) { r[c] = ''; r[c + 1] = ''; r[c + 2] = ''; r[ITEM_NOTE_COL[store]] = ''; r[ITEM_FREQUENCY_COL[store]] = ''; } });
   writeAll_('vendors', vrows); writeAll_('items', irows);
   return getMaster_(store);
 }
@@ -266,6 +268,7 @@ function replaceFoodCatalog_(vendors, products, stores) {
       row[col]=str_(it.cat).trim()||'備品';
       row[col+1]=str_(it.week);row[col+2]=str_(it.holiday);
       row[ITEM_NOTE_COL[shop]]=str_(it.note);
+      row[ITEM_FREQUENCY_COL[shop]]=str_(it.frequency);
     }
     return row;
   });
