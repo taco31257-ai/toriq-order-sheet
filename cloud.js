@@ -173,6 +173,10 @@
     if(!Array.isArray(m.items)||!Array.isArray(m.vendors))throw Error('雲端叫貨品項格式有誤');
     // 新版以雲端品項主檔為準；絕不把其他電腦舊清單合併回雲端。
     const old=readFood(s);
+    if(m.items.length>0 && m.items.length<(old.items||[]).length){
+      const warning=s+' 雲端僅 '+m.items.length+' 筆，本機 '+old.items.length+' 筆；為避免用較舊清單覆蓋新資料，已停止自動更新。請先確認雲端是否完成最新版主檔匯入。';
+      lastErr=warning;setBadge();throw Error(warning);
+    }
     if(m.items.length===0 && (old.items||[]).length>0){
       lastErr=s+' 雲端返回0筆叫貨商品；本機原有'+old.items.length+'筆，已阻止空資料覆蓋。請檢查雲端品項是否已完成匯入。';
       setBadge();
@@ -229,6 +233,32 @@
       refreshView(shop);
       return {state:'ok',message:shop+'已重新讀取雲端 '+check.cloudCount+' 筆，歷史叫貨紀錄保留。'};
     }catch(e){return {state:'error',message:'雲端下載失敗：'+e.message}}
+  };
+  // 叫貨頁單獨核對雲端主檔，不受酒款／歷史紀錄同步錯誤影響。
+  // 雲端筆數較少時禁止自動降版；只在無未儲存叫貨數量時更新。
+  window.cloudFoodCheckOnOpen=async function(shop) {
+    if(!STORES.includes(shop))return {state:'error',message:'未選擇有效店別'};
+    if(!key())return {state:'error',message:'尚未登入雲端同步，畫面顯示本機快取'};
+    try{
+      const remote=await api({action:'master',store:shop});
+      const items=remote.items||[];
+      if(!Array.isArray(items)||!items.length)return {state:'error',message:'雲端無品項，已保留本機資料'};
+      const local=readFood(shop),here=local.items||[];
+      if(items.length<here.length)return {state:'warning',
+        message:'雲端 '+items.length+' 筆／本機 '+here.length+' 筆；雲端可能仍是舊主檔，已保留本機資料，請先完成正式主檔匯入。'};
+      if(remote.frequencySchema!==1)return {state:'warning',
+        message:'雲端尚未支援叫貨頻率；已保留本機資料，請先更新 Apps Script。'};
+      const differing=masterHash(local)!==masterHash({...local,vendors:remote.vendors,items});
+      if(differing&&shop===current&&typeof amounts!=='undefined'&&Object.values(amounts).some(n=>Number(n)>0))
+        return {state:'warning',message:'雲端 '+items.length+' 筆與本機資料不同，但目前已有未儲存叫貨數量，暫不更新。'};
+      if(differing){
+        await serial('food:'+shop,()=>pullMaster(shop));
+        refreshView(shop);
+      }
+      lastOk=new Date();lastErr='';setBadge();
+      return {state:'ok',message:shop+'｜雲端 '+items.length+' 筆、本機 '+(readFood(shop).items||[]).length+
+        ' 筆'+(differing?'，已更新本機清單':'，資料一致')+'。'};
+    }catch(e){return {state:'error',message:'品項同步失敗：'+e.message}}
   };
   /* ---------- 下載：共用酒款 ---------- */
   /* 酒款雲端為共用基準。不可因本機雜湊不同而回傳舊資料；也不可在第一次拉取時合併舊庫。 */
