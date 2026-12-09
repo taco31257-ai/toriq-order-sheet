@@ -377,11 +377,9 @@
       const items=remote.items;
       if(!Array.isArray(items)||!items.length||!Array.isArray(remote.vendors))
         throw Error('雲端未傳回有效的品項／廠商主檔');
-      const local=readFood(shop),here=local.items||[],expected=shop==='隼'?209:226;
+      const local=readFood(shop),here=local.items||[];
       if(remote.frequencySchema!==1)return {state:'warning',message:'雲端尚未支援叫貨頻率。請管理員更新 Apps Script 至 v3.4。'};
-      if(items.length!==expected)return {state:'warning',message:shop+' 雲端為 '+items.length+' 筆；目前驗收主檔應有 '+expected+' 筆，請管理員檢查完整匯入，舊品項不可叫貨。'};
-      if(shop==='隼'&&!items.some(x=>/水蓮\s*[（(]\s*5\s*兩\s*[）)]/.test(String(x.name||''))))
-        return {state:'warning',message:'隼雲端主檔缺少水蓮（5兩），請管理員確認最新匯入。'};
+      // 不再寫死品項筆數：雲端有效且與本機逐筆一致即可叫貨（品項增減不會擋住叫貨）
       const changed=masterHash(local)!==masterHash({...local,vendors:remote.vendors,items});
       if(changed&&shop===current&&typeof amounts!=='undefined'&&Object.values(amounts).some(n=>Number(n)>0))
         return {state:'warning',message:'雲端資料已更新，但目前有尚未儲存的叫貨數量，請先保存草稿或清空數量再同步。'};
@@ -417,15 +415,14 @@
       const remoteIDs=new Set(remote.map(x=>String(x.id)));
       const extra=remote.filter(x=>!localIDs.has(String(x.id)));
       const missing=items.filter(x=>!remoteIDs.has(String(x.id)));
-      const expected=shop==='隼'?209:226;
-      const state=remote.length===expected&&(!('隼'===shop)||remote5.length>0)&&r.frequencySchema===1?'ok':'warning';
+      const state=remote.length>0&&!extra.length&&!missing.length&&r.frequencySchema===1?'ok':'warning';
       return {state,message:'【原始雲端唯讀診斷】'+
-        '\n店別：'+shop+'｜本機 '+items.length+' 筆｜雲端 '+remote.length+' 筆｜正式目標 '+expected+' 筆'+
+        '\n店別：'+shop+'｜本機 '+items.length+' 筆｜雲端 '+remote.length+' 筆'+
         '\n水蓮（5兩）：本機 '+local5.length+' 筆／雲端 '+remote5.length+' 筆'+
         '\n雲端有、本機沒有：'+extra.length+' 筆'+(extra.length?'（'+extra.slice(0,5).map(x=>x.name).join('、')+'）':'')+
         '\n本機有、雲端沒有：'+missing.length+' 筆'+
         '\n雲端頻率欄位：'+(r.frequencySchema===1?'已支援':'未支援')+
-        '\n'+(state==='ok'?'雲端主檔數量符合目標；若畫面仍舊，問題在本機套用或頁面快取。':'雲端尚未通過正式主檔檢查；請勿以本機清單覆蓋雲端。')+
+        '\n'+(state==='ok'?'本機與雲端品項一致。':'本機與雲端不一致：請到叫貨頁按「重新檢查雲端品項」更新本機。')+
         '\n此診斷沒有修改任何資料。'};
     }catch(err){return {state:'error',message:'唯讀診斷失敗：'+err.message+'；本機 '+items.length+' 筆。'}}
   };
@@ -434,7 +431,7 @@
   window.cloudFoodReadyForOrder=function(shop) {
     const state=masterChecked[shop];
     if(!state||state.state!=='ok')return false;
-    if(Date.now()-state.time>10*60*1000)return false;
+    if(Date.now()-state.time>3*60*60*1000)return false;
     return state.hash===masterHash(readFood(shop));
   };
   window.cloudFoodLoginAgain=function(){
