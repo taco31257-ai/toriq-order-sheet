@@ -224,7 +224,7 @@ function saveMaster_(store, vendors, items) {
     row[1] = str_(i.vendor); row[2] = vr ? vr[1] : row[2]; row[3] = str_(i.name).trim(); row[4] = num_(i.price); row[5] = str_(i.unit);
     row[c] = str_(i.cat).trim() || '備品'; row[c + 1] = str_(i.week); row[c + 2] = str_(i.holiday);
     row[ITEM_NOTE_COL[store]] = str_(i.note);
-    row[ITEM_FREQUENCY_COL[store]] = str_(i.frequency);
+    if (i.frequency !== undefined && i.frequency !== null) row[ITEM_FREQUENCY_COL[store]] = str_(i.frequency);
   });
   // 本店不再使用：清空本店欄位，共用資料保留
   irows.forEach(r => { if (!keep.has(String(r[0])) && String(r[c]).trim()) { r[c] = ''; r[c + 1] = ''; r[c + 2] = ''; r[ITEM_NOTE_COL[store]] = ''; r[ITEM_FREQUENCY_COL[store]] = ''; } });
