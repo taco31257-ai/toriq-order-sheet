@@ -1,5 +1,5 @@
 /**
- * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.2：保留單位文字的安全庫存及兩店各自商品備註）
+ * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.3：保留單位文字的安全庫存及兩店各自商品備註）
  *
  * 第一次使用／更新程式：
  *   1. 把下面 SYNC_KEY 改成你的同步密碼（與舊版相同即可，手機不用重新輸入）
@@ -134,6 +134,8 @@ function handle_(p) {
     switch (p.action) {
       case 'master': return json_(getMaster_(p.store));
       case 'saveMaster': return json_(withLock_(() => saveMaster_(p.store, p.vendors, p.items)));
+      case 'replaceFoodCatalog': return json_(withLock_(() => replaceFoodCatalog_(p.vendors, p.products, p.stores)));
+
       case 'wines': return json_(getWines_(p.store));
       case 'saveWines': return json_(withLock_(() => saveWines_(p.store, p.rows)));
       case 'addWines': return json_(withLock_(() => addWines_(p.rows, p.stores)));
@@ -226,6 +228,68 @@ function saveMaster_(store, vendors, items) {
   irows.forEach(r => { if (!keep.has(String(r[0])) && String(r[c]).trim()) { r[c] = ''; r[c + 1] = ''; r[c + 2] = ''; r[ITEM_NOTE_COL[store]] = ''; } });
   writeAll_('vendors', vrows); writeAll_('items', irows);
   return getMaster_(store);
+}
+
+/* 一次取代兩店共用食材主檔：保留酒款、叫貨紀錄、月統計與其他工作表。 */
+function replaceFoodCatalog_(vendors, products, stores) {
+  if (!Array.isArray(vendors) || vendors.length !== 31 ||
+      !Array.isArray(products) || products.length !== 489 ||
+      !stores || !Array.isArray(stores['鳥久']) || stores['鳥久'].length !== 225 ||
+      !Array.isArray(stores['隼']) || stores['隼'].length !== 209)
+    throw new Error('12/9 主檔驗證不通過：預期31家廠商、489個品項、鳥久225筆、隼209筆');
+  const vByName = new Map(), ids = new Set(), settings = {};
+  for (const v of vendors) {
+    const name = str_(v.name).trim();
+    if (!name || vByName.has(name)) throw new Error('廠商名稱空白或重複：'+name);
+    vByName.set(name, 'master-v:'+name);
+  }
+  for (const shop of STORES) {
+    const map = new Map();
+    for (const i of stores[shop]) {
+      const id = str_(i.sourceId).trim();
+      if (!id || map.has(id) || !vByName.has(str_(i.vendor).trim())) throw new Error(shop+'代碼重複或廠商未建立：'+id);
+      map.set(id, i);
+    }
+    settings[shop] = map;
+  }
+  const vr = vendors.map(v => ['master-v:'+str_(v.name).trim(),str_(v.name).trim(),str_(v.days),str_(v.note)]);
+  const ir = products.map(p => {
+    const id = str_(p.id).trim(), vname = str_(p.vendor).trim(), name = str_(p.name).trim();
+    if (!id || ids.has(id) || !vByName.has(vname) || !name) throw new Error('主檔代碼、廠商或品名有問題：'+id);
+    ids.add(id);
+    const row = Array(HEAD.items.length).fill('');
+    row[0]='master-i:'+id;row[1]=vByName.get(vname);row[2]=vname;row[3]=name;
+    row[4]=num_(p.price)===''?0:Number(p.price);row[5]=str_(p.unit);
+    for (const shop of STORES) {
+      const it=settings[shop].get(id);if (!it)continue;
+      const col=ITEM_STORE_COL[shop];
+      row[col]=str_(it.cat).trim()||'備品';
+      row[col+1]=str_(it.week);row[col+2]=str_(it.holiday);
+      row[ITEM_NOTE_COL[shop]]=str_(it.note);
+    }
+    return row;
+  });
+  for (const shop of STORES) for (const id of settings[shop].keys()) if (!ids.has(id))
+    throw new Error(shop+'有主檔不存在的品項代碼：'+id);
+  const oldV=values_('vendors'),oldI=values_('items');
+  try {
+    writeAll_('vendors',vr);writeAll_('items',ir);SpreadsheetApp.flush();
+    const v=values_('vendors').filter(r=>str_(r[1]).trim());
+    const i=values_('items').filter(r=>str_(r[3]).trim());
+    if(v.length!==31||i.length!==489)throw new Error('雲端回讀品項數量錯誤：'+v.length+'家／'+i.length+'筆');
+    const got=new Map(i.map(row=>[str_(row[0]),row]));
+    for(const expected of ir){
+      const actual=got.get(str_(expected[0]));
+      if(!actual||actual.some((x,j)=>str_(x)!==str_(expected[j])))throw new Error('回讀失敗：'+expected[0]);
+    }
+    return {ok:true,stockTextSchema:2,productCount:i.length,vendorCount:v.length,
+      storeCounts:{'鳥久':i.filter(r=>str_(r[ITEM_STORE_COL['鳥久']]).trim()).length,
+                   '隼':i.filter(r=>str_(r[ITEM_STORE_COL['隼']]).trim()).length}};
+  } catch(e) {
+    try {writeAll_('vendors',oldV);writeAll_('items',oldI);SpreadsheetApp.flush();}
+    catch(restoreErr){throw new Error('替換失敗且雲端回復失敗，請用下載的備份修復：'+restoreErr.message+'；原錯誤：'+e.message)}
+    throw e;
+  }
 }
 
 /* ---------- 酒款 ---------- */
