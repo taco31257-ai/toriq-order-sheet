@@ -96,6 +96,15 @@
       req.onerror=()=>reject(req.error||Error('封存讀回失敗'));
     });
   }
+  async function archiveFoodSnapshot(shop,data){
+    const database=await backupStore();
+    const k='food:local-before-cloud:'+shop+':'+uuid();
+    const value=JSON.stringify({saved:new Date().toISOString(),data});
+    try{
+      await archiveWrite(database,k,value);
+      if(await archiveRead(database,k)!==value)throw Error('叫貨備份驗證失敗');
+    }finally{database.close()}
+  }
   async function archiveOldAutomaticBackups(){
     const keys=[];
     for(let i=0;i<LS.length;i++){
@@ -111,6 +120,7 @@
         if(value===null)continue;
         await archiveWrite(db,k,value);
         if(await archiveRead(db,k)!==value)throw Error('封存資料驗證不符：'+k);
+        if(getRaw(k)!==value)continue;
         LS.removeItem(k);
         count++;bytes+=value.length*2;
       }
@@ -275,9 +285,10 @@
       throw Error(lastErr);
     }
     if(masterHash(old)!==masterHash({...old,vendors:m.vendors,items:m.items})){
-      try{put('food:local-before-cloud:'+s,{saved:new Date().toISOString(),data:old})}catch(e){}
+      await archiveFoodSnapshot(s,old);
     }
     const next={...old,vendors:m.vendors.map(x=>({...x})),items:m.items.map(x=>({...x})),history:Array.isArray(old.history)?old.history:[]};
+    await archiveOldAutomaticBackups();
     put(KEYS.food+s,next);
     put('cloud:others:'+s,Array.isArray(m.others)?m.others:[]);
     put('cloud:vendors',m.vendors);
