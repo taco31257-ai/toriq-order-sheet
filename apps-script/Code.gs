@@ -1,5 +1,5 @@
 /**
- * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.5：酒款新增米種、酵母、酒造地區、燒酎原料，支援 Excel 主檔匯入）
+ * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.6：酒款只能由 Excel 主檔更新，擋下舊版頁面覆蓋；v3.5 起有米種、酵母、酒造地區、燒酎原料）
  *
  * 第一次使用／更新程式：
  *   1. 把下面 SYNC_KEY 改成你的同步密碼（與舊版相同即可，手機不用重新輸入）
@@ -21,7 +21,7 @@ const HEAD = {
 const ITEM_STORE_COL = { '隼': 6, '鳥久': 9 };   // 使用台、平日、假日（0 起算）
 const WINE_STORE_COL = { '隼': 10, '鳥久': 11 };
 const WINE_ATTR_COL = { rice: 12, yeast: 13, region: 14, material: 15 };   // v3.5：米種、酵母、酒造地區、燒酎原料
-const WINE_SCHEMA = 2;
+const WINE_SCHEMA = 3;
 const ITEM_NOTE_COL = { '隼': 12, '鳥久': 13 };
 const ITEM_FREQUENCY_COL = { '隼': 14, '鳥久': 15 };
 
@@ -140,9 +140,10 @@ function handle_(p) {
       case 'replaceFoodCatalog': return json_(withLock_(() => replaceFoodCatalog_(p.vendors, p.products, p.stores)));
 
       case 'wines': return json_(getWines_(p.store));
-      case 'saveWines': return json_(withLock_(() => saveWines_(p.store, p.rows)));
-      case 'addWines': return json_(withLock_(() => addWines_(p.rows, p.stores)));
-      case 'importWineMaster': return json_(withLock_(() => importWineMaster_(p.rows)));
+      // v3.6：舊版頁面（快取或書籤）曾用 saveWines 把整店酒單覆蓋成舊資料，因此停用；酒款只能用 Excel 主檔匯入。
+      case 'saveWines':
+      case 'addWines': return json_({ ok: false, error: '酒款只能在「酒類管理 → 酒款 Excel 主檔更新」上傳 Excel 修改。請重新整理網頁使用最新版。' });
+      case 'importWineMaster': return json_(withLock_(() => importWineMaster_(p.rows, p.exclusive === true || p.exclusive === 'true')));
       case 'history': return json_(getHistory_(p.store, p.kind, p.from, p.to));
       case 'saveOrder': return json_(withLock_(() => saveOrder_(p.store, p.kind, p.order)));
       case 'deleteOrder': return json_(withLock_(() => deleteOrder_(p.store, p.id)));
@@ -364,7 +365,7 @@ function addWines_(list, stores) {
 
 /* 酒款 Excel 主檔匯入（v3.5）：依酒款ID新增或更新，兩店使用依 Excel 的「是／否」設定。
    Excel 沒有的酒款完全不動；料號保留原值。 */
-function importWineMaster_(list) {
+function importWineMaster_(list, exclusive) {
   if (!Array.isArray(list) || !list.length) return { ok: false, error: '資料不完整' };
   ensureWineHead_();
   const rows = values_('wines').filter(r => String(r[1]).trim());
@@ -384,8 +385,15 @@ function importWineMaster_(list) {
     Object.keys(WINE_ATTR_COL).forEach(k => row[WINE_ATTR_COL[k]] = str_(w[k]).trim());
     if (w.stores) STORES.forEach(s => { if (w.stores[s] !== undefined) row[WINE_STORE_COL[s]] = w.stores[s] ? 'v' : ''; });
   });
+  // 完整清單模式：Excel 沒有的酒款，兩店都取消使用（資料列保留，不刪除）
+  let unlisted = 0;
+  if (exclusive) rows.forEach(r => {
+    if (seen[String(r[0])]) return;
+    if (STORES.some(s => str_(r[WINE_STORE_COL[s]]).trim())) unlisted++;
+    STORES.forEach(s => r[WINE_STORE_COL[s]] = '');
+  });
   writeAll_('wines', rows);
-  return { ok: true, added, updated, total: rows.length, wineSchema: WINE_SCHEMA };
+  return { ok: true, added, updated, unlisted, total: rows.length, wineSchema: WINE_SCHEMA };
 }
 
 /* 一次性整理：品項空白時匯入成本主表；既有酒款標成兩店都有 */
