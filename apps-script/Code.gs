@@ -1,5 +1,5 @@
 /**
- * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.6：酒款只能由 Excel 主檔更新，擋下舊版頁面覆蓋；v3.5 起有米種、酵母、酒造地區、燒酎原料）
+ * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.7：叫貨品項 Excel 主檔可整份更新、不再寫死筆數；v3.6：酒款只能由 Excel 主檔更新，擋下舊版頁面覆蓋；v3.5 起有米種、酵母、酒造地區、燒酎原料）
  *
  * 第一次使用／更新程式：
  *   1. 把下面 SYNC_KEY 改成你的同步密碼（與舊版相同即可，手機不用重新輸入）
@@ -13,7 +13,7 @@ const STORES = ['隼', '鳥久'];
 const TZ = 'Asia/Taipei';
 const SH = { vendors: '廠商', items: '品項', wines: '酒款', log: '叫貨紀錄', stats: '月統計', help: '使用說明' };
 const HEAD = {
-  vendors: ['廠商ID', '廠商', '送貨星期', '注意事項'],
+  vendors: ['廠商ID', '廠商', '送貨星期', '注意事項', '叫貨頻率'],
   items: ['品項ID', '廠商ID', '廠商', '品名', '單價', '單位', '隼使用台', '隼平日', '隼假日', '鳥久使用台', '鳥久平日', '鳥久假日', '隼商品備註', '鳥久商品備註', '隼叫貨頻率', '鳥久叫貨頻率'],
   wines: ['酒款ID', '酒名', '酒種', '容量ml', '售價', '杯價', '進價', '代理商', '料號', '介紹', '隼使用', '鳥久使用', '米種', '酵母', '酒造地區', '燒酎原料'],
   log: ['單號', '類型', '門市', '叫貨時間', '送貨日期', '廠商', '叫貨人', '品項', '數量', '單位', '單價', '小計', '原始資料']
@@ -132,12 +132,12 @@ function doPost(e) {
 function handle_(p) {
   try {
     if (String(p.key || '') !== SYNC_KEY || SYNC_KEY === '請改成你的同步密碼') return json_({ ok: false, error: 'auth' });
-    if (p.action === 'ping') return json_({ ok: true, version: 3, wineSchema: WINE_SCHEMA });
+    if (p.action === 'ping') return json_({ ok: true, version: 3, wineSchema: WINE_SCHEMA, foodReplaceSchema: 2 });
     if (STORES.indexOf(p.store) < 0) return json_({ ok: false, error: '門市不正確' });
     switch (p.action) {
       case 'master': return json_(getMaster_(p.store));
       case 'saveMaster': return json_(withLock_(() => saveMaster_(p.store, p.vendors, p.items)));
-      case 'replaceFoodCatalog': return json_(withLock_(() => replaceFoodCatalog_(p.vendors, p.products, p.stores)));
+      case 'replaceFoodCatalog': return json_(withLock_(() => replaceFoodCatalog_(p.vendors, p.products, p.stores, p.expect)));
 
       case 'wines': return json_(getWines_(p.store));
       // v3.6：舊版頁面（快取或書籤）曾用 saveWines 把整店酒單覆蓋成舊資料，因此停用；酒款只能用 Excel 主檔匯入。
@@ -197,10 +197,10 @@ function itemView_(r, store) {
 function getMaster_(store) {
   const { vrows, irows } = loadCatalog_();
   const c = ITEM_STORE_COL[store];
-  const vendors = vrows.map(r => ({ id: str_(r[0]), name: str_(r[1]).trim(), days: str_(r[2]), note: str_(r[3]) }));
+  const vendors = vrows.map(r => ({ id: str_(r[0]), name: str_(r[1]).trim(), days: str_(r[2]), note: str_(r[3]), frequency: str_(r[4]) }));
   const items = [], others = [];
   irows.forEach(r => (String(r[c]).trim() ? items : others).push(itemView_(r, store)));
-  return { ok: true, vendors, items, others, stockTextSchema: 2, frequencySchema: 1 };
+  return { ok: true, vendors, items, others, stockTextSchema: 2, frequencySchema: 1, foodReplaceSchema: 2 };
 }
 
 function saveMaster_(store, vendors, items) {
@@ -237,12 +237,15 @@ function saveMaster_(store, vendors, items) {
 }
 
 /* 一次取代兩店共用食材主檔：保留酒款、叫貨紀錄、月統計與其他工作表。 */
-function replaceFoodCatalog_(vendors, products, stores) {
-  if (!Array.isArray(vendors) || vendors.length !== 31 ||
-      !Array.isArray(products) || products.length !== 489 ||
-      !stores || !Array.isArray(stores['鳥久']) || stores['鳥久'].length !== 226 ||
-      !Array.isArray(stores['隼']) || stores['隼'].length !== 209)
-    throw new Error('12/9 主檔驗證不通過：預期31家廠商、489個品項、鳥久226筆、隼209筆');
+function replaceFoodCatalog_(vendors, products, stores, expect) {
+  // v3.7：不再寫死筆數；網頁送出預期筆數（由 Excel 計算），雲端逐項核對，防止傳輸不完整
+  const ex = expect || {};
+  if (!Array.isArray(vendors) || !Array.isArray(products) || !stores ||
+      !Array.isArray(stores['鳥久']) || !Array.isArray(stores['隼']) ||
+      vendors.length !== Number(ex.vendors) || products.length !== Number(ex.products) ||
+      stores['鳥久'].length !== Number(ex['鳥久']) || stores['隼'].length !== Number(ex['隼']))
+    throw new Error('主檔驗證不通過：收到的筆數與網頁預期不符，請重新上傳');
+  if (vendors.length < 5 || products.length < 50) throw new Error('主檔筆數過少，為避免清空資料已停止');
   const vByName = new Map(), ids = new Set(), settings = {};
   for (const v of vendors) {
     const name = str_(v.name).trim();
@@ -258,7 +261,7 @@ function replaceFoodCatalog_(vendors, products, stores) {
     }
     settings[shop] = map;
   }
-  const vr = vendors.map(v => ['master-v:'+str_(v.name).trim(),str_(v.name).trim(),str_(v.days),str_(v.note)]);
+  const vr = vendors.map(v => ['master-v:'+str_(v.name).trim(),str_(v.name).trim(),str_(v.days),str_(v.note),str_(v.frequency)]);
   const ir = products.map(p => {
     const id = str_(p.id).trim(), vname = str_(p.vendor).trim(), name = str_(p.name).trim();
     if (!id || ids.has(id) || !vByName.has(vname) || !name) throw new Error('主檔代碼、廠商或品名有問題：'+id);
@@ -280,10 +283,11 @@ function replaceFoodCatalog_(vendors, products, stores) {
     throw new Error(shop+'有主檔不存在的品項代碼：'+id);
   const oldV=values_('vendors'),oldI=values_('items');
   try {
+    sheet_('vendors').getRange(1,1,1,HEAD.vendors.length).setValues([HEAD.vendors]).setFontWeight('bold');
     writeAll_('vendors',vr);writeAll_('items',ir);SpreadsheetApp.flush();
     const v=values_('vendors').filter(r=>str_(r[1]).trim());
     const i=values_('items').filter(r=>str_(r[3]).trim());
-    if(v.length!==31||i.length!==489)throw new Error('雲端回讀品項數量錯誤：'+v.length+'家／'+i.length+'筆');
+    if(v.length!==vr.length||i.length!==ir.length)throw new Error('雲端回讀品項數量錯誤：'+v.length+'家／'+i.length+'筆');
     const got=new Map(i.map(row=>[str_(row[0]),row]));
     for(const expected of ir){
       const actual=got.get(str_(expected[0]));
