@@ -1,5 +1,5 @@
 /**
- * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.7：叫貨品項 Excel 主檔可整份更新、不再寫死筆數；v3.6：酒款只能由 Excel 主檔更新，擋下舊版頁面覆蓋；v3.5 起有米種、酵母、酒造地區、燒酎原料）
+ * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.8：酒款新增精米步合、酒精濃度；v3.7：叫貨品項 Excel 主檔可整份更新、不再寫死筆數；v3.6：酒款只能由 Excel 主檔更新，擋下舊版頁面覆蓋；v3.5 起有米種、酵母、酒造地區、燒酎原料）
  *
  * 第一次使用／更新程式：
  *   1. 把下面 SYNC_KEY 改成你的同步密碼（與舊版相同即可，手機不用重新輸入）
@@ -15,13 +15,13 @@ const SH = { vendors: '廠商', items: '品項', wines: '酒款', log: '叫貨�
 const HEAD = {
   vendors: ['廠商ID', '廠商', '送貨星期', '注意事項', '叫貨頻率'],
   items: ['品項ID', '廠商ID', '廠商', '品名', '單價', '單位', '隼使用台', '隼平日', '隼假日', '鳥久使用台', '鳥久平日', '鳥久假日', '隼商品備註', '鳥久商品備註', '隼叫貨頻率', '鳥久叫貨頻率'],
-  wines: ['酒款ID', '酒名', '酒種', '容量ml', '售價', '杯價', '進價', '代理商', '料號', '介紹', '隼使用', '鳥久使用', '米種', '酵母', '酒造地區', '燒酎原料'],
+  wines: ['酒款ID', '酒名', '酒種', '容量ml', '售價', '杯價', '進價', '代理商', '料號', '介紹', '隼使用', '鳥久使用', '米種', '酵母', '酒造地區', '燒酎原料', '精米步合', '酒精濃度'],
   log: ['單號', '類型', '門市', '叫貨時間', '送貨日期', '廠商', '叫貨人', '品項', '數量', '單位', '單價', '小計', '原始資料']
 };
 const ITEM_STORE_COL = { '隼': 6, '鳥久': 9 };   // 使用台、平日、假日（0 起算）
 const WINE_STORE_COL = { '隼': 10, '鳥久': 11 };
-const WINE_ATTR_COL = { rice: 12, yeast: 13, region: 14, material: 15 };   // v3.5：米種、酵母、酒造地區、燒酎原料
-const WINE_SCHEMA = 3;
+const WINE_ATTR_COL = { rice: 12, yeast: 13, region: 14, material: 15, polish: 16, abv: 17 };   // v3.5：米種、酵母、酒造地區、燒酎原料
+const WINE_SCHEMA = 4;
 const ITEM_NOTE_COL = { '隼': 12, '鳥久': 13 };
 const ITEM_FREQUENCY_COL = { '隼': 14, '鳥久': 15 };
 
@@ -307,7 +307,7 @@ function replaceFoodCatalog_(vendors, products, stores, expect) {
 function wineView_(r) {
   return { id: str_(r[0]), name: str_(r[1]), type: str_(r[2]) || '清酒', ml: num_(r[3]) === '' ? '' : Number(r[3]), price: num_(r[4]), cup: num_(r[5]),
     cost: num_(r[6]), supplier: str_(r[7]), sku: str_(r[8]), desc: str_(r[9]),
-    rice: str_(r[12]), yeast: str_(r[13]), region: str_(r[14]), material: str_(r[15]) };
+    rice: str_(r[12]), yeast: str_(r[13]), region: str_(r[14]), material: str_(r[15]), polish: str_(r[16]), abv: str_(r[17]) };
 }
 function ensureWineHead_() {
   const sh = sheet_('wines'), w = HEAD.wines.length;
