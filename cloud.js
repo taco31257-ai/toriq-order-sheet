@@ -776,7 +776,7 @@
     setBadge('sync');
     try {
       const probe=await api({action:'wines',store:STORES[0]});
-      if(!(Number(probe.wineSchema)>=3))throw Error('雲端 Apps Script 尚未更新到 v3.6。請先貼上新版 Code.gs 並「部署新版本」，再重新上傳');
+      if(!(Number(probe.wineSchema)>=4))throw Error('雲端 Apps Script 尚未更新到 v3.8。請先貼上新版 Code.gs 並「部署新版本」，再重新上傳');
       const r=await api({action:'importWineMaster',store:STORES[0],rows,exclusive},true);
       const same=(a,b)=>String(a??'').trim()===String(b??'').trim();
       const summary=[];
