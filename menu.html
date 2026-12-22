@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>酒單</title>
+<style>
+:root{--ink:#1f211d;--muted:#6f7068;--line:#e3e0d8;--bg:#f6f4ef;--card:#fff;--accent:#2f3a2c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.55;-webkit-text-size-adjust:100%}
+header{background:var(--accent);color:#fff;padding:22px 18px 16px}
+header h1{margin:0;font-size:22px;letter-spacing:.08em}
+header p{margin:4px 0 0;font-size:13px;opacity:.8}
+.bar{max-width:760px;margin:0 auto}
+.tools{background:var(--bg);padding:12px 14px 6px;position:sticky;top:0;z-index:4;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.tabs button{flex:0 0 auto;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:7px 16px;font-size:15px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+input,select{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fff;color:var(--ink);width:100%}
+.filters{display:flex;gap:6px;margin-top:8px}
+.filters select{flex:1;min-width:0;font-size:14px;padding:8px}
+main{max-width:760px;margin:0 auto;padding:10px 14px 40px}
+.count{color:var(--muted);font-size:13px;margin:6px 2px 10px}
+.wine{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.wine{display:flex;gap:12px}.wine .pic{flex:0 0 76px;width:76px;height:104px;object-fit:cover;border-radius:8px;background:#efede6}.wine .body{flex:1;min-width:0}
+.wine .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.wine h2{font-size:17px;margin:0;font-weight:700}
+.wine .price{white-space:nowrap;font-weight:700;font-size:16px}
+.wine .meta{color:var(--muted);font-size:13px;margin-top:3px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chips span{font-size:12px;background:#f0eee7;border-radius:6px;padding:2px 8px;color:#45473f}
+.wine .desc{font-size:14px;color:#3d3f38;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wine.open .desc{display:block}
+.wine .more{font-size:13px;color:var(--muted);margin-top:4px}
+.empty,.notice{text-align:center;color:var(--muted);padding:40px 10px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 30px}
+</style>
+</head>
+<body>
+<header><div class="bar"><h1 id="title">酒單</h1><p id="sub">載入中…</p></div></header>
+<div class="tools"><div class="bar">
+ <div class="tabs" id="tabs" role="group" aria-label="酒種"></div>
+ <input id="q" type="search" placeholder="搜尋酒名、地區、米種、原料" autocomplete="off" aria-label="搜尋酒款">
+</div></div>
+<main><div class="count" id="count"></div><div id="list"></div></main>
+<footer>酒款依現場供應為準，詳細請洽服務人員。</footer>
+<script>
+(function(){
+ const CLOUD_URL=new URLSearchParams(location.search).get('api')||'https://script.google.com/macros/s/AKfycbwvcq-_dXucjans6i0FyDOvRaKd1kyEkDIHHdlql4lg0uEFQio3LqsJNlduKM8sJ3eM/exec';
+ const STORES=['隼','鳥久'];
+ const store=new URLSearchParams(location.search).get('store');
+ const $=id=>document.getElementById(id);
+ const CATS=['清酒','燒酎','水果酒','其他'];
+ const typeOf=t=>t==='利口酒'?'水果酒':(CATS.includes(t)?t:'其他');
+ const pct=v=>{const t=String(v??'').trim();if(!t)return '';if(/^\d+(\.\d+)?$/.test(t)){const n=Number(t);return (n>0&&n<=1?Math.round(n*1000)/10:n)+'%'}return t};
+ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ let items=[],cat='清酒';
+ if(!STORES.includes(store)){$('title').textContent='酒單';$('sub').textContent='';$('list').innerHTML='<p class="notice">網址缺少店別，請掃描桌上的 QR code。</p>';document.querySelector('.tools').style.display='none';return}
+ document.title=store+'居酒屋｜酒單';$('title').textContent=store+'居酒屋｜酒單';
+ const CACHE='toriqMenu:'+store;
+ function tabs(){const el=$('tabs');el.replaceChildren();if(!items.some(w=>typeOf(w.type)===cat))cat=CATS.find(c=>items.some(w=>typeOf(w.type)===c))||'清酒';for(const c of CATS){const n=items.filter(w=>typeOf(w.type)===c).length;if(!n)continue;const b=document.createElement('button');b.type='button';b.textContent=c+'（'+n+'）';b.dataset.cat=c;b.setAttribute('aria-pressed',String(c===cat));b.onclick=()=>{cat=c;$('q').value='';tabs();draw()};el.append(b)}}
+ function draw(){
+  const terms=$('q').value.trim().toLowerCase().split(/[\s　,，]+/).filter(Boolean);
+  // 有輸入搜尋時搜尋全部分類；沒有搜尋時顯示目前分類
+  const hits=items.filter(w=>(terms.length||typeOf(w.type)===cat)&&terms.every(q=>[w.name,w.region,w.rice,w.material,w.yeast,w.type].some(x=>String(x||'').toLowerCase().includes(q))));
+  $('count').textContent=(terms.length?'搜尋全部分類：':cat+'｜')+'共 '+hits.length+' 款';
+  for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(!terms.length&&b.dataset.cat===cat));
+  const list=$('list');list.replaceChildren();
+  if(!hits.length){list.innerHTML='<p class="empty">沒有符合的酒款</p>';return}
+  const frag=document.createDocumentFragment();
+  for(const w of hits){
+   const el=document.createElement('article');el.className='wine';
+   const chips=[w.region,w.rice,w.material,w.polish?'精米步合 '+pct(w.polish):'',w.abv?'酒精 '+pct(w.abv):''].filter(Boolean);
+   el.innerHTML=(w.photo?'<img class="pic" loading="lazy" alt="" src="'+esc(w.photo)+'">':'')+'<div class="body"><div class="top"><h2>'+esc(w.name)+'</h2><div class="price">'+(Number(w.price)>0?'NT$ '+Number(w.price).toLocaleString('zh-TW'):'')+'</div></div>'+
+    '<div class="meta">'+esc([w.type,w.ml?w.ml+'ml':''].filter(Boolean).join('・'))+'</div>'+
+    (chips.length?'<div class="chips">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</div>':'')+
+    (w.desc?'<div class="desc">'+esc(w.desc)+'</div><div class="more">點擊看完整介紹</div>':'')+'</div>';
+   if(w.desc)el.onclick=()=>{el.classList.toggle('open');const m=el.querySelector('.more');if(m)m.textContent=el.classList.contains('open')?'收合':'點擊看完整介紹'};
+   frag.append(el);
+  }
+  list.append(frag);
+ }
+ function render(data,note){
+  items=(data.items||[]).filter(w=>w&&w.name).sort((a,b)=>CATS.indexOf(typeOf(a.type))-CATS.indexOf(typeOf(b.type))||(Number(a.price)||0)-(Number(b.price)||0));
+  $('sub').textContent=note||('共 '+items.length+' 款在店');
+  tabs();draw();
+ }
+ $('q').oninput=draw;
+ let cached=null;try{cached=JSON.parse(localStorage.getItem(CACHE)||'null')}catch{}
+ if(cached&&cached.items)render(cached);else $('list').innerHTML='<p class="notice">酒單載入中…</p>';
+ fetch(CLOUD_URL+'?action=publicMenu&store='+encodeURIComponent(store)).then(r=>r.json()).then(d=>{
+  if(!d.ok)throw Error(d.error||'讀取失敗');
+  try{localStorage.setItem(CACHE,JSON.stringify(d))}catch{}
+  render(d);
+ }).catch(()=>{if(cached&&cached.items)$('sub').textContent='共 '+items.length+' 款在店（離線資料）';else $('list').innerHTML='<p class="notice">酒單暫時無法載入，請稍後重新整理。</p>'});
+})();
+</script>
+</body>
+</html>

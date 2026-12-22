@@ -759,6 +759,26 @@
     }catch(e){lastErr=e.message;setBadge();return {state:'error',message:'已完成 '+(done.join('、')||'0店')+'；'+e.message+'。請勿重複匯入，先確認兩店狀態'};}
     finally{wineFullReplaceRunning=false;wineWriteAuthorized=false}
   };
+  /* V6.62 客人酒單：設定本店「在店現貨」，立即寫入雲端並更新本機 */
+  window.cloudSetWineStock=async function(shop,ids,on){
+    if(!CLOUD_URL||!key())throw Error('尚未登入雲端');
+    const r=await api({action:'setWineStock',store:shop,ids,on},true);
+    if(!r.ok)throw Error(r.error||'雲端更新失敗');
+    const set=new Set(ids.map(String)),d=wineDb();
+    for(const w of (d[shop]||[]))if(set.has(String(w.id))){w.stock=Object.assign({},w.stock,{[shop]:!!on})}
+    saveWineDb();putRaw('cloud:wine:'+shop,wineHash(d[shop]||[]));
+    return r;
+  };
+  window.cloudUploadWinePhoto=async function(id,dataUrl,remove){
+    if(!CLOUD_URL||!key())throw Error('尚未登入雲端');
+    const r=remove?await api({action:'removeWinePhoto',store:STORES[0],id},true):await api({action:'uploadWinePhoto',store:STORES[0],id,data:dataUrl,mime:'image/jpeg'},true);
+    if(!r.ok)throw Error(r.error||'上傳失敗');
+    const d=wineDb();
+    for(const shop of STORES){for(const w of (d[shop]||[]))if(String(w.id)===String(id))w.photo=remove?'':r.photo;putRaw('cloud:wine:'+shop,wineHash(d[shop]||[]))}
+    saveWineDb();
+    return remove?'':r.photo;
+  };
+  window.cloudMenuUrl=function(shop){return new URL('menu.html?store='+encodeURIComponent(shop),location.href).href};
   /* 唯讀：讀兩店雲端酒單，給 Excel 上傳預覽用（以雲端為準，不看本機）。 */
   window.cloudWineSnapshot=async function(){
     if(!CLOUD_URL||!key())return null;
@@ -776,7 +796,7 @@
     setBadge('sync');
     try {
       const probe=await api({action:'wines',store:STORES[0]});
-      if(!(Number(probe.wineSchema)>=4))throw Error('雲端 Apps Script 尚未更新到 v3.8。請先貼上新版 Code.gs 並「部署新版本」，再重新上傳');
+      if(!(Number(probe.wineSchema)>=5))throw Error('雲端 Apps Script 尚未更新到 v3.9。請先貼上新版 Code.gs 並「部署新版本」，再重新上傳');
       const r=await api({action:'importWineMaster',store:STORES[0],rows,exclusive},true);
       const same=(a,b)=>String(a??'').trim()===String(b??'').trim();
       const summary=[];
