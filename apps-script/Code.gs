@@ -1,5 +1,5 @@
 /**
- * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.8：酒款新增精米步合、酒精濃度；v3.7：叫貨品項 Excel 主檔可整份更新、不再寫死筆數；v3.6：酒款只能由 Excel 主檔更新，擋下舊版頁面覆蓋；v3.5 起有米種、酵母、酒造地區、燒酎原料）
+ * 鳥久 × 隼｜店內管理系統 — Google 試算表雲端同步（v3.9：客人酒單（現貨欄、公開讀取 publicMenu）；v3.8：酒款新增精米步合、酒精濃度；v3.7：叫貨品項 Excel 主檔可整份更新、不再寫死筆數；v3.6：酒款只能由 Excel 主檔更新，擋下舊版頁面覆蓋；v3.5 起有米種、酵母、酒造地區、燒酎原料）
  *
  * 第一次使用／更新程式：
  *   1. 把下面 SYNC_KEY 改成你的同步密碼（與舊版相同即可，手機不用重新輸入）
@@ -15,13 +15,15 @@ const SH = { vendors: '廠商', items: '品項', wines: '酒款', log: '叫貨�
 const HEAD = {
   vendors: ['廠商ID', '廠商', '送貨星期', '注意事項', '叫貨頻率'],
   items: ['品項ID', '廠商ID', '廠商', '品名', '單價', '單位', '隼使用台', '隼平日', '隼假日', '鳥久使用台', '鳥久平日', '鳥久假日', '隼商品備註', '鳥久商品備註', '隼叫貨頻率', '鳥久叫貨頻率'],
-  wines: ['酒款ID', '酒名', '酒種', '容量ml', '售價', '杯價', '進價', '代理商', '料號', '介紹', '隼使用', '鳥久使用', '米種', '酵母', '酒造地區', '燒酎原料', '精米步合', '酒精濃度'],
+  wines: ['酒款ID', '酒名', '酒種', '容量ml', '售價', '杯價', '進價', '代理商', '料號', '介紹', '隼使用', '鳥久使用', '米種', '酵母', '酒造地區', '燒酎原料', '精米步合', '酒精濃度', '隼現貨', '鳥久現貨', '照片ID'],
   log: ['單號', '類型', '門市', '叫貨時間', '送貨日期', '廠商', '叫貨人', '品項', '數量', '單位', '單價', '小計', '原始資料']
 };
 const ITEM_STORE_COL = { '隼': 6, '鳥久': 9 };   // 使用台、平日、假日（0 起算）
 const WINE_STORE_COL = { '隼': 10, '鳥久': 11 };
 const WINE_ATTR_COL = { rice: 12, yeast: 13, region: 14, material: 15, polish: 16, abv: 17 };   // v3.5：米種、酵母、酒造地區、燒酎原料
-const WINE_SCHEMA = 4;
+const WINE_SCHEMA = 5;
+const WINE_STOCK_COL = { '隼': 18, '鳥久': 19 };   // v3.9：客人酒單「在店現貨」
+const WINE_PHOTO_COL = 20;                          // v3.9：酒標照片（Google 雲端硬碟檔案ID）
 const ITEM_NOTE_COL = { '隼': 12, '鳥久': 13 };
 const ITEM_FREQUENCY_COL = { '隼': 14, '鳥久': 15 };
 
@@ -131,6 +133,8 @@ function doPost(e) {
 
 function handle_(p) {
   try {
+    // 客人酒單：不需密碼，只輸出公開欄位（不含進價、酒商）
+    if (p.action === 'publicMenu') return json_(publicMenu_(p.store));
     if (String(p.key || '') !== SYNC_KEY || SYNC_KEY === '請改成你的同步密碼') return json_({ ok: false, error: 'auth' });
     if (p.action === 'ping') return json_({ ok: true, version: 3, wineSchema: WINE_SCHEMA, foodReplaceSchema: 2 });
     if (STORES.indexOf(p.store) < 0) return json_({ ok: false, error: '門市不正確' });
@@ -144,6 +148,9 @@ function handle_(p) {
       case 'saveWines':
       case 'addWines': return json_({ ok: false, error: '酒款只能在「酒類管理 → 酒款 Excel 主檔更新」上傳 Excel 修改。請重新整理網頁使用最新版。' });
       case 'importWineMaster': return json_(withLock_(() => importWineMaster_(p.rows, p.exclusive === true || p.exclusive === 'true')));
+      case 'uploadWinePhoto': return json_(withLock_(() => uploadWinePhoto_(p.id, p.data, p.mime)));
+      case 'removeWinePhoto': return json_(withLock_(() => removeWinePhoto_(p.id)));
+      case 'setWineStock': return json_(withLock_(() => setWineStock_(p.store, p.ids, p.on === true || p.on === 'true')));
       case 'history': return json_(getHistory_(p.store, p.kind, p.from, p.to));
       case 'saveOrder': return json_(withLock_(() => saveOrder_(p.store, p.kind, p.order)));
       case 'deleteOrder': return json_(withLock_(() => deleteOrder_(p.store, p.id)));
@@ -307,7 +314,61 @@ function replaceFoodCatalog_(vendors, products, stores, expect) {
 function wineView_(r) {
   return { id: str_(r[0]), name: str_(r[1]), type: str_(r[2]) || '清酒', ml: num_(r[3]) === '' ? '' : Number(r[3]), price: num_(r[4]), cup: num_(r[5]),
     cost: num_(r[6]), supplier: str_(r[7]), sku: str_(r[8]), desc: str_(r[9]),
-    rice: str_(r[12]), yeast: str_(r[13]), region: str_(r[14]), material: str_(r[15]), polish: str_(r[16]), abv: str_(r[17]) };
+    rice: str_(r[12]), yeast: str_(r[13]), region: str_(r[14]), material: str_(r[15]), polish: str_(r[16]), abv: str_(r[17]),
+    stock: { '隼': used_(r[WINE_STOCK_COL['隼']]), '鳥久': used_(r[WINE_STOCK_COL['鳥久']]) }, photo: str_(r[WINE_PHOTO_COL]) };
+}
+function setWineStock_(store, ids, on) {
+  if (!Array.isArray(ids) || !ids.length) return { ok: false, error: '沒有酒款' };
+  ensureWineHead_();
+  const want = {}; ids.forEach(id => want[str_(id)] = 1);
+  const rows = values_('wines').filter(r => String(r[1]).trim());
+  let n = 0;
+  rows.forEach(r => { if (want[str_(r[0])]) { r[WINE_STOCK_COL[store]] = on ? 'v' : ''; n++; } });
+  writeAll_('wines', rows);
+  return { ok: true, updated: n, count: rows.filter(r => used_(r[WINE_STORE_COL[store]]) && used_(r[WINE_STOCK_COL[store]])).length };
+}
+function publicMenu_(store) {
+  if (STORES.indexOf(store) < 0) return { ok: false, error: '門市不正確' };
+  const c = WINE_STORE_COL[store], s = WINE_STOCK_COL[store];
+  const items = values_('wines').filter(r => String(r[1]).trim() && used_(r[c]) && used_(r[s])).map(r => ({
+    id: str_(r[0]), name: str_(r[1]), type: str_(r[2]) || '清酒', ml: num_(r[3]), price: num_(r[4]), desc: str_(r[9]),
+    rice: str_(r[12]), yeast: str_(r[13]), region: str_(r[14]), material: str_(r[15]), polish: str_(r[16]), abv: str_(r[17]),
+    photo: str_(r[WINE_PHOTO_COL]) ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(str_(r[WINE_PHOTO_COL])) + '&sz=w600' : '' }));
+  return { ok: true, store, items, updated: new Date().toISOString() };
+}
+/* 酒標照片：網頁已先壓縮成寬 600px JPEG（約 50KB），存到雲端硬碟「酒單照片」資料夾並設為知道連結者可檢視 */
+function photoFolder_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('WINE_PHOTO_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  const f = DriveApp.createFolder('鳥久隼_酒單照片');
+  props.setProperty('WINE_PHOTO_FOLDER', f.getId());
+  return f;
+}
+function uploadWinePhoto_(id, data, mime) {
+  id = str_(id); data = str_(data);
+  if (!id || !data) return { ok: false, error: '照片資料不完整' };
+  if (data.length > 2000000) return { ok: false, error: '照片太大，請重新拍攝' };
+  ensureWineHead_();
+  const rows = values_('wines').filter(r => String(r[1]).trim());
+  const row = rows.find(r => str_(r[0]) === id);
+  if (!row) return { ok: false, error: '找不到酒款 ' + id };
+  const blob = Utilities.newBlob(Utilities.base64Decode(data.replace(/^data:[^,]+,/, '')), mime || 'image/jpeg', id + '.jpg');
+  const file = photoFolder_().createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const old = str_(row[WINE_PHOTO_COL]);
+  row[WINE_PHOTO_COL] = file.getId();
+  writeAll_('wines', rows);
+  if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) {} }
+  return { ok: true, id, photo: file.getId() };
+}
+function removeWinePhoto_(id) {
+  const rows = values_('wines').filter(r => String(r[1]).trim());
+  const row = rows.find(r => str_(r[0]) === str_(id));
+  if (!row) return { ok: false, error: '找不到酒款' };
+  const old = str_(row[WINE_PHOTO_COL]); row[WINE_PHOTO_COL] = '';
+  writeAll_('wines', rows);
+  if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) {} }
+  return { ok: true, id };
 }
 function ensureWineHead_() {
   const sh = sheet_('wines'), w = HEAD.wines.length;
@@ -388,13 +449,14 @@ function importWineMaster_(list, exclusive) {
     row[7] = str_(w.supplier).trim(); row[9] = str_(w.desc);
     Object.keys(WINE_ATTR_COL).forEach(k => row[WINE_ATTR_COL[k]] = str_(w[k]).trim());
     if (w.stores) STORES.forEach(s => { if (w.stores[s] !== undefined) row[WINE_STORE_COL[s]] = w.stores[s] ? 'v' : ''; });
+    if (w.stock) STORES.forEach(s => { if (w.stock[s] !== undefined) row[WINE_STOCK_COL[s]] = w.stock[s] ? 'v' : ''; });
   });
   // 完整清單模式：Excel 沒有的酒款，兩店都取消使用（資料列保留，不刪除）
   let unlisted = 0;
   if (exclusive) rows.forEach(r => {
     if (seen[String(r[0])]) return;
     if (STORES.some(s => str_(r[WINE_STORE_COL[s]]).trim())) unlisted++;
-    STORES.forEach(s => r[WINE_STORE_COL[s]] = '');
+    STORES.forEach(s => { r[WINE_STORE_COL[s]] = ''; r[WINE_STOCK_COL[s]] = ''; });
   });
   writeAll_('wines', rows);
   return { ok: true, added, updated, unlisted, total: rows.length, wineSchema: WINE_SCHEMA };
