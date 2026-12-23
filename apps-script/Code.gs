@@ -336,6 +336,13 @@ function publicMenu_(store) {
     photo: str_(r[WINE_PHOTO_COL]) ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(str_(r[WINE_PHOTO_COL])) + '&sz=w600' : '' }));
   return { ok: true, store, items, updated: new Date().toISOString() };
 }
+/* ▶ 第一次使用拍照功能前，在 Apps Script 編輯器上方選「authorizeDrive」按「執行」，
+   並在跳出的視窗按「允許」，讓程式可以把酒標照片存進你的 Google 雲端硬碟。 */
+function authorizeDrive() {
+  const folder = photoFolder_();
+  Logger.log('雲端硬碟授權完成，照片資料夾：' + folder.getName() + '（' + folder.getUrl() + '）');
+}
+
 /* 酒標照片：網頁已先壓縮成寬 600px JPEG（約 50KB），存到雲端硬碟「酒單照片」資料夾並設為知道連結者可檢視 */
 function photoFolder_() {
   const props = PropertiesService.getScriptProperties(), id = props.getProperty('WINE_PHOTO_FOLDER');
