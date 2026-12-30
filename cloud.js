@@ -778,6 +778,8 @@
     saveWineDb();
     return remove?'':r.photo;
   };
+  // V6.66：自動上架前先重新下載雲端酒單，避免用到本機舊資料（舊分頁、手動改過的酒款）對錯酒款編號
+  window.cloudRefreshWines=function(shop){return serial('wines:'+shop,()=>pullWines(shop))};
   window.cloudMenuUrl=function(shop){return new URL('menu.html?store='+encodeURIComponent(shop),location.href).href};
   /* 唯讀：讀兩店雲端酒單，給 Excel 上傳預覽用（以雲端為準，不看本機）。 */
   window.cloudWineSnapshot=async function(){
@@ -938,6 +940,13 @@
       return { state: 'error', stores: done, message: '雲端更新失敗：' + e.message + '。本機匯入資料仍保留，請稍後重試同步' };
     }
   };
+  // V6.66：分頁長時間開著時，回到畫面超過 10 分鐘就重新同步，避免一直用舊資料
+  let lastVisiblePull=Date.now();
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState!=='visible'||typeof current==='undefined'||!current)return;
+    if(Date.now()-lastVisiblePull<10*60*1000)return;
+    lastVisiblePull=Date.now();pull(current);
+  });
   window.addEventListener('online', () => { if (typeof current !== 'undefined' && current) { pushOrders('food', current); pushOrders('wine', current); pull(current); } });
   setBadge();
 })();
